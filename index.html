@@ -23,15 +23,16 @@ const $=id=>document.getElementById(id),st=$("st"),log=$("log");
 let tok="";try{tok=localStorage.getItem("jr_tok")||""}catch(e){}
 function view(){const ok=tok.startsWith("jr_");$("setup").style.display=ok?"none":"block";$("main").style.display=ok?"contents":"none"}
 $("tf").onsubmit=e=>{e.preventDefault();tok=$("ti").value.trim();try{localStorage.setItem("jr_tok",tok)}catch(e){}view()};
-function add(t,c){const d=document.createElement("div");d.className="m "+c;d.textContent=t;log.appendChild(d);log.scrollTop=1e9}
+function add(t,c){const d=document.createElement("div");d.className="m "+c;d.textContent=t;if(c==="a"){d.textContent=t+"  🔊";d.onclick=()=>say(t)}log.appendChild(d);log.scrollTop=1e9}
+function unlock(){try{if(!window._u){const u=new SpeechSynthesisUtterance(" ");u.volume=0;speechSynthesis.speak(u);window._u=1}}catch(e){}}
 function say(t){try{speechSynthesis.cancel();const u=new SpeechSynthesisUtterance(t);u.lang="he-IL";const v=speechSynthesis.getVoices().find(v=>v.lang.startsWith("he"));if(v)u.voice=v;speechSynthesis.speak(u)}catch(e){}}
 async function ask(t){if(!t)return;add(t,"u");st.textContent="ג'וניור חושב...";
  try{const r=await fetch(API,{method:"POST",headers:{"x-junior-token":tok,"content-type":"application/json"},body:JSON.stringify({text:t})});
   const a=await r.text();if(r.status===401){st.textContent="טוקן לא תקין";tok="";try{localStorage.removeItem("jr_tok")}catch(e){};view();return}
   add(a,"a");say(a);st.textContent=""}catch(e){st.textContent="אין חיבור, נסה שוב"}}
-$("f").onsubmit=e=>{e.preventDefault();const t=$("q").value.trim();$("q").value="";ask(t)};
+$("f").onsubmit=e=>{e.preventDefault();unlock();const t=$("q").value.trim();$("q").value="";ask(t)};
 const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
-$("mic").onclick=()=>{if(!SR){$("q").focus();st.textContent="לחץ על המיקרופון במקלדת כדי להכתיב";return}
+$("mic").onclick=()=>{unlock();if(!SR){$("q").focus();st.textContent="לחץ על המיקרופון במקלדת כדי להכתיב";return}
  const r=new SR();r.lang="he-IL";r.interimResults=false;r.maxAlternatives=1;$("mic").classList.add("on");st.textContent="מקשיב...";
  r.onresult=e=>{ask(e.results[0][0].transcript)};r.onerror=()=>{st.textContent="לא שמעתי, נסה שוב או כתוב"};r.onend=()=>{$("mic").classList.remove("on");if(st.textContent==="מקשיב...")st.textContent=""};r.start()};
 view();
