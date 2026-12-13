@@ -10,7 +10,9 @@
   * { box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
   html,body { margin:0; height:100%; background:var(--bg); transition:background-color .8s; color:var(--ink); font-family:-apple-system,system-ui,"Segoe UI",Arial,sans-serif; overflow:hidden; }
   #wrap { position:fixed; left:0; right:0; top:calc(env(safe-area-inset-top) + 8vh); display:flex; justify-content:center; }
-  #face { position:relative; width:min(96vw, 62vh); aspect-ratio:812/820; transform-origin:50% 90%; will-change:transform; mix-blend-mode:multiply; }
+  #face { position:relative; width:min(96vw, 62vh); aspect-ratio:812/820; transform-origin:50% 90%; will-change:transform; }
+  #stage { position:fixed; inset:0; background:var(--bg); isolation:isolate; transition:background-color .8s; }
+  #wrap { mix-blend-mode:multiply; }
   #modechip { position:fixed; top:calc(env(safe-area-inset-top) + 10px); right:12px; background:#fff; border:2px solid var(--ink); border-radius:999px; padding:4px 12px; font-size:14px; font-weight:700; display:none; z-index:4; }
   #face img { position:absolute; display:block; user-select:none; -webkit-user-drag:none; pointer-events:none; }
   .full { left:0; top:0; width:100%; height:100%; }
@@ -20,7 +22,9 @@
   #eyes { left:28.33%; top:32.93%; width:44.33%; height:18.29%; opacity:0; }
   #fx { position:absolute; inset:0; pointer-events:none; overflow:visible; }
   .puff { position:absolute; width:46px; height:46px; border-radius:50%; background:rgba(200,200,200,.75); filter:blur(3px); animation:puff 2.6s ease-out forwards; }
-  .puff.green { background:rgba(150,200,140,.75); }
+  .puff.green { background:rgba(150,200,140,.6); }
+  .puff.right { animation-name:puffr; }
+  @keyframes puffr { from { transform:translate(0,0) scale(.4); opacity:.8; } to { transform:translate(60px,-200px) scale(2.4); opacity:0; } }
   @keyframes puff { from { transform:translate(0,0) scale(.4); opacity:.9; } to { transform:translate(-40px,-220px) scale(2.6); opacity:0; } }
   #bubble { position:fixed; left:12px; right:12px; top:calc(env(safe-area-inset-top) + 8px); background:#fff; border:3px solid var(--ink); border-radius:18px; padding:10px 14px; font-size:16px; line-height:1.45; max-height:26vh; overflow:auto; display:none; box-shadow:4px 4px 0 var(--ink); z-index:5; }
   #status { position:fixed; left:0; right:0; bottom:calc(env(safe-area-inset-bottom) + 112px); text-align:center; font-size:15px; font-weight:600; min-height:20px; }
@@ -34,7 +38,7 @@
 <body>
 <div id="bubble"></div>
 <div id="modechip"></div>
-<div id="wrap"><div id="face">
+<div id="stage"><div id="wrap"><div id="face">
   <img id="f_e1" class="full frame on" src="media/face/e1.jpg" alt="">
   <img id="f_listen" class="full frame" src="media/face/listen.jpg" alt="">
   <img id="f_think" class="full frame" src="media/face/think.jpg" alt="">
@@ -44,7 +48,7 @@
   <img id="mouth" src="media/face/mouth0.png" alt="" style="opacity:0">
   <img id="eyes" src="media/face/eyes_closed.png" alt="">
   <div id="fx"></div>
-</div></div>
+</div></div></div>
 <div id="status"></div>
 <div id="bar">
   <button id="mic" aria-label="דבר">🎙️</button>
@@ -80,7 +84,7 @@ function base() { return kippahOff ? "kippah_off" : (MODES[mode] && MODES[mode].
 function setMode(m) {
   if (!m || !MODES[m]) return;
   mode = m; const M = MODES[m];
-  document.body.style.backgroundColor = M.bg;
+  document.body.style.backgroundColor = M.bg; $("stage").style.backgroundColor = M.bg;
   try { tg && tg.setHeaderColor(M.bg); tg && tg.setBackgroundColor(M.bg); } catch (e) {}
   const chip = $("modechip"); chip.textContent = M.label || ""; chip.style.display = M.label ? "block" : "none";
   if (state === "idle" || state === "talking") frame(base());
@@ -170,8 +174,9 @@ requestAnimationFrame(loop);
 function smoke(green) {
   const fx = $("fx");
   for (let i = 0; i < 7; i++) setTimeout(() => {
-    const p = document.createElement("div"); p.className = `puff${green ? " green" : ""}`;
-    p.style.left = `${44 + Math.random() * 8}%`; p.style.top = `${57 + Math.random() * 4}%`;
+    const p = document.createElement("div"); p.className = `puff${green ? " green" : " right"}`;
+    if (green) { p.style.left = `${26 + Math.random() * 8}%`; p.style.top = `${52 + Math.random() * 6}%`; }
+    else { p.style.left = `${58 + Math.random() * 10}%`; p.style.top = `${56 + Math.random() * 6}%`; }
     fx.appendChild(p); setTimeout(() => p.remove(), 2700);
   }, i * 260);
 }
