@@ -63,6 +63,7 @@
 <header><button id="close">✕</button><div id="title">משחקים עם ג'וניור</div><button id="back">תפריט</button></header>
 <div id="menu">
   <div class="seg" id="lvl"><button data-l="0">קל</button><button data-l="1">רגיל</button><button data-l="2">קשה</button></div>
+  <div class="seg" id="sty"><button data-s="nice">מנומס</button><button data-s="ars">ערס</button><button data-s="wild">ערס פרוע 🤬</button></div>
   <div class="cards" id="cards"></div>
 </div>
 <div id="play">
@@ -83,30 +84,61 @@ const pick = (a) => a[Math.floor(Math.random() * a.length)];
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 // ---------- Junior's trash talk ----------
+// style: nice / ars / wild  (wild = ars + an occasional mild curse)
+let style = store.get("jr_style", "ars");
 const L = {
-  start: ["יאללה, בוא נראה מה אתה שווה", "תתכונן להפסיד בכבוד, אחי", "אני מחמם את האצבעות, קדימה", "רק שלא תבכה אחר כך"],
-  aiGood: ["ראית את זה? מקצוען", "איזה מהלך עשיתי, וואלה", "תרשום את זה בספרים", "קלאסה, אין מה לעשות"],
-  userGood: ["וואלה מהלך יפה, לא ציפיתי", "אוקיי אוקיי, התעוררת", "זה היה מזל וזהו"],
-  userHits: ["אאוץ', למה ככה?", "בסדר, אני זוכר את זה", "נו באמת, אחי", "יאללה, הפעם עברת"],
-  aiHits: ["סליחה, לא סליחה", "תפסתי אותך בול", "שלום ולא להתראות", "ככה זה כשמשחקים עם גדולים"],
-  userDouble: ["דאבל? איזה מזל יש לך", "מי סידר לך את הקוביות?", "וואו, הקוביות אוהבות אותך היום"],
-  aiDouble: ["דאבל! ככה זה כשאתה טוב", "הקוביות איתי, אחי"],
-  check: ["שח! תשמור על המלך", "שח. מה תעשה עכשיו?"],
-  aiWin: ["ניצחתי! תנסה שוב, אולי תצליח", "גמרנו. ג'וניור אחת, דניאל אפס", "לא נורא אחי, בפעם הבאה אולי"],
-  userWin: ["טוב ניצחת, אבל רק כי נתתי לך", "כל הכבוד אחי, מגיע לך", "וואלה ניצחת. סיבוב חוזר?"],
-  draw: ["תיקו. אף אחד לא נשבר", "תיקו, נכריע בסיבוב הבא"],
-  noMoves: ["אין לך מהלכים, אחי. תורי", "תקוע? יאללה, אני ממשיך"],
+  nice: {
+    start: ["יאללה, בוא נראה מה אתה שווה", "תתכונן להפסיד בכבוד"], aiGood: ["ראית את זה? מקצוען"], userGood: ["וואלה מהלך יפה"],
+    userHits: ["אאוץ', למה ככה?", "בסדר, אני זוכר את זה"], aiHits: ["סליחה, לא סליחה", "תפסתי אותך"], userDouble: ["דאבל? איזה מזל"],
+    aiDouble: ["דאבל! הקוביות איתי"], check: ["שח! תשמור על המלך"], aiWin: ["ניצחתי! עוד סיבוב?"], userWin: ["כל הכבוד, מגיע לך"],
+    draw: ["תיקו, נכריע בפעם הבאה"], noMoves: ["אין לך מהלכים, תורי"],
+  },
+  ars: {
+    start: ["יאללה נשמה, תביא את מה שיש לך", "שב שב, סחבק תכף מלמד אותך", "וואלק אני מחמם את האצבעות, תתפלל", "בוא נראה אם אתה רק דיבורים"],
+    aiGood: ["אין עליי אחי, אין", "ראית? קלאסה של מלכים", "תרשום את זה, נכנס להיסטוריה"],
+    userGood: ["וואלה יא מלך, לא ציפיתי", "אוקיי, התעוררת לי פתאום", "מזל של מתחילים, אל תתרגש"],
+    userHits: ["וואלק? על זה אני לא שוכח", "אוקיי פראייר, רשמתי לי", "יאללה, הפעם עברת"],
+    aiHits: ["עפת, כפרה עליך", "תפסתי אותך כמו פראייר", "שלום ולא להתראות, נשמה", "סע הביתה אחי, סע"],
+    userDouble: ["דאבל? מי סידר לך את הקוביות יא גנב", "וואלה הקוביות מלקקות לך היום"],
+    aiDouble: ["דאבל! ככה עושים את זה יא גבר", "הקוביות אוהבות את סחבק"],
+    check: ["שח, נשמה. מה עכשיו?", "שח! תשמור על המלך שלך יא מלך"],
+    aiWin: ["גמרנו. ג'וניור אחת, דניאל אפס", "לך תתאמן ותחזור, כפרה", "ניצחתי. אל תבכה, נשמה"],
+    userWin: ["טוב ניצחת, אבל רק כי נתתי לך", "וואלה יא מלך, הפעם שלך. סיבוב חוזר?", "רשמתי. נקמה בדרך"],
+    draw: ["תיקו. אף אחד לא נשבר, אחי", "תיקו, נכריע את זה כמו גברים"],
+    noMoves: ["תקוע אחי? יאללה, סחבק ממשיך", "אין לך כלום, תן לגדולים לשחק"],
+  },
+  wild: {
+    aiHits: ["עפת, יא מניאק", "סע הביתה, יא אהבל"], userHits: ["לעזאזל, מה זה החרא הזה", "יא מניאק, על זה אני לא סולח"],
+    userDouble: ["זין, איזה מזל יש לך", "דאבל? יא מניאק מזליסט"], aiWin: ["ניצחתי, יא אהבל. עוד אחד?"], userWin: ["לעזאזל... טוב, הפעם שלך"],
+    noMoves: ["תקוע כמו חמור, יאללה תורי"],
+  },
 };
-let lastTalk = 0;
+function lines(key) {
+  if (style === "nice") return L.nice[key] || L.ars[key];
+  const base = L.ars[key] || [];
+  return style === "wild" && L.wild[key] && Math.random() < 0.45 ? L.wild[key] : base;
+}
+let lastTalk = 0, smartLast = 0;
 function talk(key, prob = 1, face) {
   if (Math.random() > prob) return;
   const big = key === "aiWin" || key === "userWin" || key === "draw";
   const now = Date.now();
   if (!big && now - lastTalk < 3000) return;
   lastTalk = now;
-  const t = pick(L[key]);
+  const t = pick(lines(key));
   if (P && P.juniorSay) P.juniorSay(t, { face, force: big });
   else { const el = $("toast"); el.textContent = t; el.style.display = "block"; clearTimeout(talk.h); talk.h = setTimeout(() => (el.style.display = "none"), 2500); }
+}
+// Smart line written for the exact board situation (falls back to a canned line)
+function smart(event, state, fallbackKey, prob = 1, face, force) {
+  if (Math.random() > prob) return;
+  const now = Date.now();
+  if (!force && now - Math.max(lastTalk, smartLast) < 5000) return;
+  if (P && P.juniorComment) {
+    smartLast = lastTalk = now;
+    const name = (GAMES.find((g) => g.id === current) || {}).name || "";
+    P.juniorComment({ game: name, event, state, style, face, force: !!force }).then((ok) => { if (!ok && fallbackKey) { lastTalk = 0; talk(fallbackKey, 1, face); } });
+  } else if (fallbackKey) talk(fallbackKey, 1, face);
 }
 function haptic(kind) {
   try { const w = (P && P.Telegram && P.Telegram.WebApp) || (window.Telegram && Telegram.WebApp); if (w && w.HapticFeedback) w.HapticFeedback.impactOccurred(kind || "light"); } catch (e) {}
@@ -127,6 +159,8 @@ function stats() { return store.get("jr_stats", {}); }
 function record(game, res) { const s = stats(); s[game] = s[game] || { w: 0, l: 0, d: 0 }; s[game][res]++; store.set("jr_stats", s); }
 function renderMenu() {
   document.querySelectorAll("#lvl button").forEach((b) => b.classList.toggle("on", +b.dataset.l === level));
+  style = store.get("jr_style", style);
+  document.querySelectorAll("#sty button").forEach((b) => b.classList.toggle("on", b.dataset.s === style));
   const s = stats();
   $("cards").innerHTML = "";
   for (const g of GAMES) {
@@ -138,6 +172,7 @@ function renderMenu() {
   }
 }
 document.querySelectorAll("#lvl button").forEach((b) => (b.onclick = () => { level = +b.dataset.l; store.set("jr_level", level); renderMenu(); }));
+document.querySelectorAll("#sty button").forEach((b) => (b.onclick = () => { style = b.dataset.s; store.set("jr_style", style); renderMenu(); }));
 $("close").onclick = () => { if (P && P.closeGame) P.closeGame(); else history.back(); };
 $("back").onclick = () => { location.hash = ""; };
 function route() {
@@ -147,17 +182,19 @@ function route() {
   $("menu").classList.toggle("show", !g); $("play").classList.toggle("show", !!g);
   $("back").style.visibility = g ? "visible" : "hidden";
   $("title").textContent = g ? g.name : "משחקים עם ג'וניור";
-  $("board").innerHTML = ""; $("controls").innerHTML = ""; info("");
+  $("board").innerHTML = ""; $("controls").innerHTML = ""; info(""); stateFn = () => "";
   current = g ? g.id : null;
-  if (g) requestAnimationFrame(() => { g.start(); talk("start", 0.8); });
+  if (g) requestAnimationFrame(() => { style = store.get("jr_style", style); g.start(); smart(`משחק חדש מתחיל, רמת קושי ${["קלה", "רגילה", "קשה"][level]}. מאזן עד עכשיו: דניאל ${(stats()[g.id] || {}).w || 0} ניצחונות, ג'וניור ${(stats()[g.id] || {}).l || 0}`, "", "start", 0.9, null, true); });
   else renderMenu();
 }
 window.addEventListener("hashchange", route);
 function boardSize(ratio = 1) { const el = $("board"); return Math.floor(Math.min(el.clientWidth - 8, (el.clientHeight - 8) * ratio)); }
 function button(label, fn, cls) { const b = document.createElement("button"); b.textContent = label; b.onclick = fn; if (cls) b.className = cls; $("controls").appendChild(b); return b; }
+let stateFn = () => "";
 function endGame(res, extra) {   // res from Daniel's side: w / l / d
   record(current, res);
-  talk(res === "w" ? "userWin" : res === "l" ? "aiWin" : "draw", 1, res === "l" ? "grin" : res === "w" ? "surprise" : undefined);
+  const st = stats()[current] || {};
+  smart(`המשחק נגמר: ${res === "w" ? "דניאל ניצח אותך" : res === "l" ? "אתה ניצחת את דניאל" : "תיקו"}${extra ? ` (${extra})` : ""}. מאזן כולל: דניאל ${st.w || 0}, ג'וניור ${st.l || 0}`, stateFn(), res === "w" ? "userWin" : res === "l" ? "aiWin" : "draw", 1, res === "l" ? "grin" : res === "w" ? "surprise" : undefined, true);
   haptic("heavy");
   const box = document.createElement("div"); box.id = "result";
   box.innerHTML = `<div class="box"><div class="big">${res === "w" ? "ניצחת! 🏆" : res === "l" ? "ג'וניור ניצח 😏" : "תיקו 🤝"}</div>${extra ? `<div style="margin:-6px 0 10px">${extra}</div>` : ""}<button id="again">עוד סיבוב</button><button id="tomenu" style="background:#fff">תפריט</button></div>`;
@@ -187,7 +224,8 @@ function startTTT() {
     return best;
   }
   function done() { const w = win(b); if (!w) return false; over = true; setTimeout(() => endGame(w === "X" ? "w" : w === "O" ? "l" : "d"), 400); return true; }
-  function user(i) { if (over || wait || b[i]) return; b[i] = "X"; haptic(); draw(); if (done()) return; wait = true; info("ג'וניור חושב..."); setTimeout(ai, 550); }
+  stateFn = () => `איקס עיגול. הלוח (שורה שורה, X של דניאל, O שלך): ${[0, 3, 6].map((k) => b.slice(k, k + 3).map((v) => v || "_").join("")).join(" / ")}`;
+  function user(i) { if (over || wait || b[i]) return; b[i] = "X"; haptic(); draw(); if (done()) return; if (Math.random() < 0.3) smart("דניאל שם X", stateFn(), null, 1); wait = true; info("ג'וניור חושב..."); setTimeout(ai, 550); }
   function ai() {
     if (!alive(me)) return;
     const free = b.map((v, i) => (v ? -1 : i)).filter((i) => i >= 0);
@@ -235,6 +273,17 @@ function startFour() {
     return s;
   }
   const ORDER = [3, 2, 4, 1, 5, 0, 6];
+  function threes(p) {   // open lines of three for player p
+    let n = 0;
+    for (let r = 0; r < R; r++) for (let c = 0; c < C; c++) for (const [dr, dc] of [[0,1],[1,0],[1,1],[1,-1]]) {
+      const er = r + dr * 3, ec = c + dc * 3; if (er < 0 || er >= R || ec < 0 || ec >= C) continue;
+      let mine = 0, empty = 0; for (let k = 0; k < 4; k++) { const v = b[(r + dr * k) * C + c + dc * k]; if (v === p) mine++; else if (!v) empty++; }
+      if (mine === 3 && empty === 1) n++;
+    }
+    return n;
+  }
+  function fourState() { const used = b.filter((v) => v).length; return `ארבע בשורה, ${used} דיסקיות על הלוח. לדניאל (אדום) ${threes(1)} שלישיות פתוחות, לך (צהוב) ${threes(2)}. הערכה: ${evalB() > 8 ? "אתה עדיף" : evalB() < -8 ? "דניאל עדיף" : "צמוד"}`; }
+  stateFn = fourState;
   function mm(depth, alpha, beta, max) {
     const w = line();
     if (w) return w.p === 2 ? 100000 + depth : w.p === 1 ? -100000 - depth : 0;
@@ -258,6 +307,8 @@ function startFour() {
     if (over || wait) return;
     if (drop(c, 1) < 0) return;
     haptic(); draw(); if (finish()) return;
+    if (threes(1) > 0) smart("דניאל בנה שלוש בשורה פתוחה ומאיים עליך", fourState(), null, 0.7, "surprise");
+    else if (Math.random() < 0.18) smart("דניאל שם דיסקית", fourState(), null, 1);
     wait = true; info("ג'וניור חושב..."); setTimeout(ai, 450);
   }
   function ai() {
@@ -268,7 +319,7 @@ function startFour() {
     else {
       let bv = -Infinity;
       for (const c of legal) { const r = drop(c, 2); const s = mm([2, 5, 7][level], -Infinity, Infinity, false); b[r * C + c] = 0; if (s > bv) { bv = s; best = c; } }
-      if (bv > 90000) talk("aiGood", 0.5, "grin");
+      if (bv > 90000) smart("אתה רואה שאתה הולך לנצח בארבע בשורה בעוד כמה מהלכים", fourState(), "aiGood", 0.8, "grin");
     }
     drop(best, 2); draw(); wait = false; info("תורך (אדום)"); finish();
   }
@@ -345,7 +396,9 @@ function startCheckers() {
   const sz = boardSize(); g.style.width = g.style.height = sz + "px";
   $("board").appendChild(g);
   const cells = [...Array(64)].map((_, i) => { const d = document.createElement("div"); d.onclick = () => tap(i); g.appendChild(d); return d; });
-  let legal = [], sel = [], over = false, wait = false, last = [], quiet = 0;
+  let legal = [], sel = [], over = false, wait = false, last = [], quiet = 0, turns = 0;
+  const ckState = () => { let um = 0, uk = 0, am = 0, ak = 0; for (const v of b) { if (v === 1) um++; else if (v === 2) uk++; else if (v === -1) am++; else if (v === -2) ak++; } return `דמקה. לדניאל (לבנים) ${um} חיילים ו-${uk} מלכות, לך (שחורים) ${am} חיילים ו-${ak} מלכות. ${um + uk * 3 > am + ak * 3 ? "דניאל מוביל" : um + uk * 3 < am + ak * 3 ? "אתה מוביל" : "שוויון"}`; };
+  stateFn = ckState;
   function draw() {
     const next = new Set(legal.filter((m) => sel.length && sel.every((s, k) => m.path[k] === s)).map((m) => m.path[sel.length]).filter((x) => x != null));
     cells.forEach((d, i) => {
@@ -370,7 +423,8 @@ function startCheckers() {
     const full = cand.find((m) => m.path.length === sel.length);
     if (!full) { draw(); return; }
     haptic(); b = apply(b, full); last = full.path.slice();
-    if (full.taken.length) { quiet = 0; talk("userHits", full.taken.length > 1 ? 0.9 : 0.45, "surprise"); } else quiet++;
+    turns++;
+    if (full.taken.length) { quiet = 0; smart(`דניאל אכל לך ${full.taken.length > 1 ? `${full.taken.length} כלים ברצף` : "כלי"}`, ckState(), "userHits", full.taken.length > 1 ? 1 : 0.55, "surprise"); } else { quiet++; if (Math.abs(b[last[last.length - 1]]) === 2 && full.path.length === 2 && (full.path[1] >> 3) === 0) smart("דניאל הגיע לסוף הלוח וקיבל מלכה", ckState(), null, 0.9, "surprise"); else if (turns % 5 === 0) smart("דניאל זז", ckState(), null, 0.6); }
     sel = []; legal = []; draw();
     if (quiet >= 60) { over = true; setTimeout(() => endGame("d"), 400); return; }
     wait = true; info("ג'וניור חושב..."); setTimeout(ai, 450);
@@ -383,7 +437,7 @@ function startCheckers() {
     if (Math.random() < [0.45, 0.1, 0][level]) best = pick(ms);
     else { let bv = -Infinity; for (const m of ms) { const v = mm(apply(b, m), [1, 3, 5][level], -Infinity, Infinity, 1) + Math.random(); if (v > bv) { bv = v; best = m; } } }
     b = apply(b, best); last = best.path.slice();
-    if (best.taken.length) { quiet = 0; talk("aiHits", best.taken.length > 1 ? 0.9 : 0.4, "grin"); } else quiet++;
+    if (best.taken.length) { quiet = 0; smart(`אכלת לדניאל ${best.taken.length > 1 ? `${best.taken.length} כלים ברצף` : "כלי"}`, ckState(), "aiHits", best.taken.length > 1 ? 1 : 0.5, "grin"); } else quiet++;
     wait = false;
     if (quiet >= 60) { over = true; draw(); setTimeout(() => endGame("d"), 400); return; }
     userTurn();
@@ -485,7 +539,12 @@ function startChess() {
   const sz = boardSize(); g.style.width = g.style.height = sz + "px";
   $("board").appendChild(g);
   const cells = [...Array(64)].map((_, i) => { const d = document.createElement("div"); d.onclick = () => tap(i); g.appendChild(d); return d; });
-  let moves = [], sel = -1, over = false, wait = false, last = [];
+  let moves = [], sel = -1, over = false, wait = false, last = [], plies = 0;
+  const NM = { p: "רגלי", n: "פרש", b: "רץ", r: "צריח", q: "מלכה", k: "מלך" };
+  const sqn = (i) => "abcdefgh"[i & 7] + (8 - (i >> 3));
+  const mat = (w) => S.b.reduce((t, p) => t + (p && isW(p) === w ? VAL[p.toLowerCase()] : 0), 0);
+  const chState = () => { const d = mat(true) - mat(false); return `שחמט, מהלך ${Math.ceil(plies / 2)}. חומר: דניאל (לבן) ${mat(true) / 100} נק', אתה (שחור) ${mat(false) / 100}. ${d > 150 ? `דניאל מוביל ב-${d / 100}` : d < -150 ? `אתה מוביל ב-${-d / 100}` : "המצב מאוזן"}${inCheck(S) ? `. ${S.turn === "w" ? "דניאל" : "אתה"} בשח` : ""}`; };
+  stateFn = chState;
   function draw() {
     const targets = new Set(moves.filter((m) => m.from === sel).map((m) => m.to));
     const chk = inCheck(S) ? kingSq(S, S.turn === "w") : -1;
@@ -510,8 +569,11 @@ function startChess() {
     const m = moves.find((x) => x.from === sel && x.to === i);
     if (!m) return;
     haptic();
-    if (m.cap && m.cap.toLowerCase() === "q") talk("userHits", 1, "surprise"); else if (m.cap) talk("userHits", 0.3);
-    S = apply(S, m); last = [m.from, m.to]; sel = -1; moves = []; draw();
+    const piece = S.b[m.from].toLowerCase();
+    S = apply(S, m); last = [m.from, m.to]; sel = -1; moves = []; draw(); plies++;
+    if (m.cap) smart(`דניאל לקח לך ${NM[m.cap.toLowerCase()]} עם ה${NM[piece]} ב-${sqn(m.to)}`, chState(), "userHits", m.cap.toLowerCase() === "q" ? 1 : 0.55, "surprise");
+    else if (inCheck(S)) smart(`דניאל נתן לך שח עם ה${NM[piece]}`, chState(), null, 0.8, "surprise");
+    else if (plies % 8 === 1) smart(`דניאל הזיז ${NM[piece]} ל-${sqn(m.to)}`, chState(), null, 0.6);
     if (checkEnd()) return;
     wait = true; info("ג'וניור חושב..."); setTimeout(ai, 60);
   }
@@ -524,9 +586,10 @@ function startChess() {
       let bv = -Infinity; const depth = [1, 2, 3][level];
       for (const m of ms) { const v = -nega(apply(S, m), depth - 1, -Infinity, Infinity) + Math.random() * (level === 2 ? 2 : 12); if (v > bv) { bv = v; best = m; } }
     }
-    if (best.cap && best.cap.toLowerCase() === "q") talk("aiHits", 1, "grin"); else if (best.cap) talk("aiHits", 0.35);
-    S = apply(S, best); last = [best.from, best.to]; wait = false;
-    if (inCheck(S) && legal(S).length) talk("check", 0.8, "grin");
+    const mover = S.b[best.from].toLowerCase();
+    S = apply(S, best); last = [best.from, best.to]; wait = false; plies++;
+    if (inCheck(S) && legal(S).length) smart(`נתת לדניאל שח עם ה${NM[mover]}`, chState(), "check", 0.9, "grin");
+    else if (best.cap) smart(`לקחת לדניאל ${NM[best.cap.toLowerCase()]} עם ה${NM[mover]}`, chState(), "aiHits", best.cap.toLowerCase() === "q" ? 1 : 0.5, "grin");
     userTurn();
   }
   userTurn();
@@ -621,7 +684,14 @@ function startBG() {
   const CW = W / 14, TH = H * 0.42, RAD = Math.min(CW * 0.46, TH / 10.5);
   const colOf = (pt) => pt >= 13 ? (pt <= 18 ? pt - 13 : pt - 19 + 7) : (pt >= 7 ? 12 - pt : 6 - pt + 7);
   const topOf = (pt) => pt >= 13;
-  let dice = [], used = [], sel = null, seqs = [], phase = "roll", turnStart = null, aiBusy = false, over = false, lastAI = [];
+  let dice = [], used = [], sel = null, seqs = [], phase = "roll", turnStart = null, aiBusy = false, over = false, lastAI = [], aiTurns = 0;
+  function bgState() {
+    let pu = S.barU * 25, pa = S.barA * 25;
+    for (let i = 1; i <= 24; i++) { if (S.p[i] > 0) pu += S.p[i] * i; else if (S.p[i] < 0) pa += -S.p[i] * (25 - i); }
+    const d = pa - pu;
+    return `שש בש. לדניאל (לבנים) נשארו ${pu} צעדים, לך (שחורים) ${pa}. ${d > 8 ? `דניאל מוביל במרוץ ב-${d}` : d < -8 ? `אתה מוביל במרוץ ב-${-d}` : "המרוץ צמוד"}. בבר: דניאל ${S.barU}, אתה ${S.barA}. הוצאו מהלוח: דניאל ${S.offU}, אתה ${S.offA}.`;
+  }
+  stateFn = bgState;
   function stackPos(pt, k, n) {
     const top = topOf(pt), x = colOf(pt) * CW + CW / 2;
     const step = n > 1 ? Math.min(2 * RAD, (TH - 2 * RAD) / (n - 1)) : 0;
@@ -709,7 +779,7 @@ function startBG() {
   function play(m) {
     const before = seqs.filter((q) => q.seq.length && q.seq[0].from === m.from && q.seq[0].to === m.to && q.seq[0].d === m.d);
     S = move1(S, m, 1);
-    if (S.hit) talk("userHits", 0.65, "surprise");
+    if (S.hit) smart("דניאל אכל לך כלי ושלח אותו לבר", bgState(), "userHits", 0.8, "surprise");
     const di = dice.length === 4 ? used.length : dice.findIndex((v, k) => v === m.d && !used.includes(k));
     used.push(di);
     seqs = before.map((q) => ({ seq: q.seq.slice(1), st: q.st }));
@@ -722,16 +792,17 @@ function startBG() {
   function userRoll() {
     if (phase !== "roll" || over) return;
     dice = roll(); used = []; lastAI = []; haptic("medium");
-    if (dice.length === 4) talk("userDouble", 0.6);
+    if (dice.length === 4) smart(`דניאל זרק דאבל ${dice[0]}`, bgState(), "userDouble", 0.75);
+    else if (Math.random() < 0.12) smart(`דניאל זרק ${dice[0]} ו-${dice[1]}`, bgState(), null, 1);
     seqs = sequences(S, 1, dice); turnStart = { S: clone(S), seqs };
-    if (!seqs[0].seq.length) { phase = "wait"; info("אין לך מהלכים"); talk("noMoves", 0.7); draw(); setControls(); setTimeout(aiTurn, 1400); return; }
+    if (!seqs[0].seq.length) { phase = "wait"; info("אין לך מהלכים"); smart(`דניאל זרק ${dice.join(" ו-")} ואין לו שום מהלך, הוא תקוע`, bgState(), "noMoves", 0.85, "grin"); draw(); setControls(); setTimeout(aiTurn, 1400); return; }
     phase = "move"; info(S.barU ? "קודם להכניס מהבר" : "בחר כלי ואז לאן להזיז"); draw(); setControls();
   }
   function restartTurn() { if (phase !== "move" || !turnStart) return; S = clone(turnStart.S); seqs = turnStart.seqs; used = []; sel = null; draw(); }
   async function aiTurn() {
     if (!alive(me) || over) return;
     phase = "ai"; sel = null; dice = roll(); used = []; info("ג'וניור זורק..."); setControls(); draw();
-    if (dice.length === 4) talk("aiDouble", 0.5, "grin");
+    if (dice.length === 4) smart(`אתה זרקת דאבל ${dice[0]}`, bgState(), "aiDouble", 0.6, "grin");
     await sleep(800); if (!alive(me)) return;
     const all = sequences(S, -1, dice);
     let best = all[0];
@@ -748,7 +819,9 @@ function startBG() {
       if (m.to !== 25) lastAI.push(m.to);
       draw();
     }
-    if (hit) talk("aiHits", 0.75, "grin");
+    aiTurns++;
+    if (hit) smart("אכלת לדניאל כלי ושלחת אותו לבר", bgState(), "aiHits", 0.85, "grin");
+    else if (aiTurns % 3 === 0) smart("סיימת תור", bgState(), null, 0.6);
     if (S.offA === 15) { over = true; setTimeout(() => endGame("l", S.offU === 0 ? "מארס... 😬" : ""), 400); return; }
     await sleep(450); if (!alive(me)) return;
     phase = "roll"; dice = []; used = []; info("תורך, זרוק קוביות"); draw(); setControls();

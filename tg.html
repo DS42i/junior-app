@@ -222,6 +222,7 @@ async function sequence(steps) {   // [[frame, ms, fx?], ...]
 }
 async function react(anim) {
   if (anim && anim.startsWith("game")) { openGame(anim.slice(5)); return; }
+  if (anim && anim.startsWith("style_")) { try { localStorage.setItem("jr_style", JSON.stringify(anim.slice(6))); } catch (e) {} status({ nice: "סגנון במשחקים: מנומס", ars: "סגנון במשחקים: ערס", wild: "סגנון במשחקים: ערס פרוע 🤬" }[anim.slice(6)] || ""); return; }
   if (anim === "joint") { hold(null); await sequence([["roll", 1800], ["light_j", 1400], ["smoke_j", 3400, () => smoke(true)]]); hold("joint"); frame(base()); }
   else if (anim === "cigarette") { hold(null); await sequence([["light_c", 1400], ["smoke_c", 3200, () => smoke(false)]]); hold("cigarette"); frame(base()); }
   else if (anim === "smoke_off") hold(null);
@@ -303,6 +304,24 @@ window.juniorSay = async (text, opt = {}) => {
   sayHide = setTimeout(() => { if (!sayBusy) bubble(""); }, 3500);
 };
 window.juniorFace = (name, ms) => flash(name, ms || 1500);
+const recentLines = [];
+window.juniorComment = async (c) => {   // smart line for the current board; resolves false so the game can fall back
+  if (busy || (sayBusy && !c.force) || !tg || !tg.initData) return false;
+  sayBusy = true; clearTimeout(sayHide);
+  let ok = false;
+  try {
+    const r = await fetch(API, { method: "POST", headers: { "content-type": "application/json", "x-tg-init": tg.initData }, body: JSON.stringify({ comment: { ...c, voice: !muted, recent: recentLines.slice(-5) } }) });
+    const j = await r.json().catch(() => ({}));
+    if (j.text) {
+      ok = true; recentLines.push(j.text); bubble(j.text);
+      if (c.face && base() === "e1") frame(c.face);
+      if (j.audio && !muted) await playReply(j.audio); else await fakeTalk(j.text);
+    }
+  } catch (e) {}
+  setState("idle"); sayBusy = false;
+  sayHide = setTimeout(() => { if (!sayBusy) bubble(""); }, 3500);
+  return ok;
+};
 async function call(payload) {
   if (!tg || !tg.initData) { bubble("צריך לפתוח את זה מתוך טלגרם (הכפתור בצ'אט עם ג'וניור)."); return; }
   busy = true; setState("thinking");
