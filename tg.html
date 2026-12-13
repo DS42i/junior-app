@@ -1,0 +1,144 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<title>ג'וניור</title>
+<script src="https://telegram.org/js/telegram-web-app.js"></script>
+<style>
+  :root { --bg:#eef0e8; --ink:#1b1b1b; --accent:#2f6f3a; }
+  * { box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
+  html,body { margin:0; height:100%; background:var(--bg); color:var(--ink); font-family:-apple-system,system-ui,"Segoe UI",Arial,sans-serif; overflow:hidden; }
+  #stage { position:fixed; inset:0; display:flex; align-items:center; justify-content:center; }
+  #stage video { position:absolute; inset:0; width:100%; height:100%; object-fit:cover; opacity:0; transition:opacity .25s; }
+  #stage video.on { opacity:1; }
+  #bubble { position:fixed; left:12px; right:12px; top:calc(env(safe-area-inset-top) + 10px); background:rgba(255,255,255,.92); border:3px solid var(--ink); border-radius:18px; padding:10px 14px; font-size:16px; line-height:1.45; max-height:38vh; overflow:auto; display:none; box-shadow:4px 4px 0 var(--ink); }
+  #status { position:fixed; left:0; right:0; bottom:calc(env(safe-area-inset-bottom) + 132px); text-align:center; font-size:14px; font-weight:600; text-shadow:0 1px 0 #fff; }
+  #bar { position:fixed; left:12px; right:12px; bottom:calc(env(safe-area-inset-bottom) + 14px); display:flex; gap:10px; align-items:center; }
+  #mic { flex:0 0 84px; height:84px; border-radius:50%; border:4px solid var(--ink); background:#f7d046; font-size:34px; box-shadow:4px 4px 0 var(--ink); }
+  #mic.rec { background:#e8463a; animation:pulse 1s infinite; }
+  @keyframes pulse { 50% { transform:scale(1.07); } }
+  #txt { flex:1; height:52px; border:3px solid var(--ink); border-radius:16px; padding:0 12px; font-size:16px; background:#fff; }
+  #send, #mute { flex:0 0 52px; height:52px; border-radius:14px; border:3px solid var(--ink); background:#fff; font-size:22px; }
+</style>
+</head>
+<body>
+<div id="stage">
+  <video id="v_idle" src="media/idle.mp4" poster="media/poster.jpg" muted playsinline loop preload="auto" class="on"></video>
+  <video id="v_idle2" src="media/idle2.mp4" muted playsinline preload="auto"></video>
+  <video id="v_talk" src="media/talk.mp4" muted playsinline loop preload="auto"></video>
+</div>
+<div id="bubble"></div>
+<div id="status">לחץ על המיקרופון ודבר איתי</div>
+<div id="bar">
+  <button id="mic" aria-label="דבר">🎙️</button>
+  <input id="txt" placeholder="או תכתוב לי..." enterkeyhint="send">
+  <button id="send" aria-label="שלח">➤</button>
+  <button id="mute" aria-label="קול">🔊</button>
+</div>
+<script>
+const API = "https://glvdqdsxcwhynyljdjbm.supabase.co/functions/v1/junior?job=app";
+const tg = window.Telegram && Telegram.WebApp;
+if (tg) { tg.ready(); tg.expand(); try { tg.setHeaderColor("#eef0e8"); tg.setBackgroundColor("#eef0e8"); } catch (e) {} }
+
+const $ = (id) => document.getElementById(id);
+const vids = { idle: $("v_idle"), idle2: $("v_idle2"), talk: $("v_talk") };
+let current = "idle", muted = localStorageGet("junior_muted") === "1", recorder = null, chunks = [], busy = false;
+const audio = new Audio();
+$("mute").textContent = muted ? "🔇" : "🔊";
+
+function localStorageGet(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }
+function localStorageSet(k, v) { try { localStorage.setItem(k, v); } catch (e) {} }
+
+function show(name) {
+  if (!vids[name]) name = "idle";
+  if (name === current) return;
+  const v = vids[name];
+  v.currentTime = 0;
+  v.play().catch(() => {});
+  v.classList.add("on");
+  vids[current].classList.remove("on");
+  const old = vids[current];
+  setTimeout(() => old.pause(), 300);
+  current = name;
+}
+// idle variety: every so often play the second idle clip once
+vids.idle2.addEventListener("ended", () => show("idle"));
+setInterval(() => { if (current === "idle" && !busy && Math.random() < 0.35) show("idle2"); }, 15000);
+
+function status(t) { $("status").textContent = t; }
+function bubble(t) { const b = $("bubble"); b.textContent = t; b.style.display = t ? "block" : "none"; }
+
+function silentWav() {  // 0.1s of silence, built in JS
+  const n = 800, buf = new ArrayBuffer(44 + n), d = new DataView(buf);
+  const w = (o, s) => [...s].forEach((c, i) => d.setUint8(o + i, c.charCodeAt(0)));
+  w(0, "RIFF"); d.setUint32(4, 36 + n, true); w(8, "WAVE"); w(12, "fmt "); d.setUint32(16, 16, true);
+  d.setUint16(20, 1, true); d.setUint16(22, 1, true); d.setUint32(24, 8000, true); d.setUint32(28, 8000, true);
+  d.setUint16(32, 1, true); d.setUint16(34, 8, true); w(36, "data"); d.setUint32(40, n, true);
+  for (let i = 0; i < n; i++) d.setUint8(44 + i, 128);
+  return URL.createObjectURL(new Blob([buf], { type: "audio/wav" }));
+}
+function unlockMedia() {  // iOS: first tap must start media
+  Object.values(vids).forEach((v) => { v.muted = true; v.play().then(() => { if (v !== vids[current]) v.pause(); }).catch(() => {}); });
+  audio.src = silentWav();
+  audio.play().catch(() => {});
+}
+document.addEventListener("touchstart", unlockMedia, { once: true });
+document.addEventListener("click", unlockMedia, { once: true });
+
+async function call(payload) {
+  if (!tg || !tg.initData) { bubble("צריך לפתוח את זה מתוך טלגרם (הכפתור בצ'אט עם ג'וניור)."); return; }
+  busy = true; status("חושב... 🤔"); show("idle");
+  try {
+    const r = await fetch(API, { method: "POST", headers: { "content-type": "application/json", "x-tg-init": tg.initData }, body: JSON.stringify({ ...payload, voice: !muted }) });
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(j.text || `שגיאה ${r.status}`);
+    if (j.heard) status(`"${j.heard}"`);
+    bubble(j.text || "");
+    if (j.audio && !muted) {
+      audio.src = `data:audio/mpeg;base64,${j.audio}`;
+      show("talk");
+      audio.onended = () => { show("idle"); status(""); busy = false; };
+      await audio.play().catch(() => { show("idle"); busy = false; });
+    } else {
+      show("talk"); setTimeout(() => { show("idle"); busy = false; }, Math.min(6000, 1500 + (j.text || "").length * 40));
+      status("");
+    }
+    if (tg.HapticFeedback) tg.HapticFeedback.notificationOccurred("success");
+  } catch (e) {
+    bubble(`משהו נתקע: ${e.message}`); status(""); show("idle"); busy = false;
+  }
+}
+
+$("send").onclick = () => { const t = $("txt").value.trim(); if (!t || busy) return; $("txt").value = ""; $("txt").blur(); call({ text: t }); };
+$("txt").addEventListener("keydown", (e) => { if (e.key === "Enter") $("send").onclick(); });
+$("mute").onclick = () => { muted = !muted; localStorageSet("junior_muted", muted ? "1" : "0"); $("mute").textContent = muted ? "🔇" : "🔊"; if (muted) audio.pause(); };
+
+$("mic").onclick = async () => {
+  if (busy && !recorder) return;
+  if (recorder && recorder.state === "recording") { recorder.stop(); return; }
+  try {
+    const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+    const type = ["audio/mp4", "audio/webm;codecs=opus", "audio/webm", "audio/ogg"].find((t) => window.MediaRecorder && MediaRecorder.isTypeSupported(t)) || "";
+    recorder = new MediaRecorder(stream, type ? { mimeType: type } : undefined);
+    chunks = [];
+    recorder.ondataavailable = (e) => e.data.size && chunks.push(e.data);
+    recorder.onstop = async () => {
+      stream.getTracks().forEach((t) => t.stop());
+      $("mic").classList.remove("rec");
+      const blob = new Blob(chunks, { type: recorder.mimeType || type || "audio/mp4" });
+      recorder = null;
+      if (blob.size < 2000) { status("לא שמעתי, נסה שוב"); return; }
+      const b64 = await new Promise((res) => { const fr = new FileReader(); fr.onload = () => res(String(fr.result).split(",")[1]); fr.readAsDataURL(blob); });
+      call({ audio: b64, mime: blob.type });
+    };
+    recorder.start();
+    $("mic").classList.add("rec"); status("מקשיב... לחץ שוב כשסיימת"); bubble("");
+    if (tg && tg.HapticFeedback) tg.HapticFeedback.impactOccurred("medium");
+  } catch (e) {
+    status("אין גישה למיקרופון. תכתוב לי במקום 👇");
+  }
+};
+</script>
+</body>
+</html>
