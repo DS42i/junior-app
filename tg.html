@@ -8,9 +8,10 @@
 <style>
   :root { --bg:#f4f3ef; --ink:#1b1b1b; }
   * { box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
-  html,body { margin:0; height:100%; background:var(--bg); color:var(--ink); font-family:-apple-system,system-ui,"Segoe UI",Arial,sans-serif; overflow:hidden; }
+  html,body { margin:0; height:100%; background:var(--bg); transition:background-color .8s; color:var(--ink); font-family:-apple-system,system-ui,"Segoe UI",Arial,sans-serif; overflow:hidden; }
   #wrap { position:fixed; left:0; right:0; top:calc(env(safe-area-inset-top) + 8vh); display:flex; justify-content:center; }
-  #face { position:relative; width:min(96vw, 62vh); aspect-ratio:812/820; transform-origin:50% 90%; will-change:transform; }
+  #face { position:relative; width:min(96vw, 62vh); aspect-ratio:812/820; transform-origin:50% 90%; will-change:transform; mix-blend-mode:multiply; }
+  #modechip { position:fixed; top:calc(env(safe-area-inset-top) + 10px); right:12px; background:#fff; border:2px solid var(--ink); border-radius:999px; padding:4px 12px; font-size:14px; font-weight:700; display:none; z-index:4; }
   #face img { position:absolute; display:block; user-select:none; -webkit-user-drag:none; pointer-events:none; }
   .full { left:0; top:0; width:100%; height:100%; }
   .frame { opacity:0; transition:opacity .12s; }
@@ -32,12 +33,14 @@
 </head>
 <body>
 <div id="bubble"></div>
+<div id="modechip"></div>
 <div id="wrap"><div id="face">
   <img id="f_e1" class="full frame on" src="media/face/e1.jpg" alt="">
   <img id="f_listen" class="full frame" src="media/face/listen.jpg" alt="">
   <img id="f_think" class="full frame" src="media/face/think.jpg" alt="">
   <img id="f_grin" class="full frame" src="media/face/grin.jpg" alt="">
   <img id="f_surprise" class="full frame" src="media/face/surprise.jpg" alt="">
+  <div id="extra"></div>
   <img id="mouth" src="media/face/mouth0.png" alt="" style="opacity:0">
   <img id="eyes" src="media/face/eyes_closed.png" alt="">
   <div id="fx"></div>
@@ -60,6 +63,29 @@ const store = { get: (k) => { try { return localStorage.getItem(k); } catch (e) 
 // preload mouth shapes
 const MOUTHS = [0, 1, 2, 3, 4, 5].map((i) => { const im = new Image(); im.src = `media/face/mouth${i}.png`; return im.src; });
 
+// extra frames: actions + modes (aligned to the same face position)
+const EXTRA = ["roll", "light_j", "smoke_j", "light_c", "smoke_c", "kippah_off", "driving", "miluim", "shabbat", "gym", "sleep", "prayer"];
+EXTRA.forEach((n) => { const im = document.createElement("img"); im.id = `f_${n}`; im.className = "full frame"; im.src = `media/face/${n}.jpg`; im.alt = ""; $("face").insertBefore(im, $("extra")); });
+const MODES = {
+  normal: { bg: "#f4f3ef" }, focus: { bg: "#eceff4", label: "💻 פוקוס" }, friends: { bg: "#f6ece0", label: "🍻 חבר'ה" },
+  driving: { bg: "#e3ebf2", label: "🚗 נהיגה", frame: "driving", noBlink: true },
+  miluim: { bg: "#e7ebd8", label: "🪖 מילואים", frame: "miluim" },
+  shabbat: { bg: "#f8f0da", label: "🕯️ שבת", frame: "shabbat" },
+  gym: { bg: "#f2e6e2", label: "💪 כושר", frame: "gym" },
+  sleep: { bg: "#97a3bf", label: "😴 שינה", frame: "sleep", noBlink: true },
+  prayer: { bg: "#f3eedd", label: "🙏 תפילה", frame: "prayer" },
+};
+let mode = "normal", kippahOff = false, kippahTimer = 0;
+function base() { return kippahOff ? "kippah_off" : (MODES[mode] && MODES[mode].frame) || "e1"; }
+function setMode(m) {
+  if (!m || !MODES[m]) return;
+  mode = m; const M = MODES[m];
+  document.body.style.backgroundColor = M.bg;
+  try { tg && tg.setHeaderColor(M.bg); tg && tg.setBackgroundColor(M.bg); } catch (e) {}
+  const chip = $("modechip"); chip.textContent = M.label || ""; chip.style.display = M.label ? "block" : "none";
+  if (state === "idle" || state === "talking") frame(base());
+}
+
 let state = "idle";           // idle | listening | thinking | talking | react
 let level = 0;                // current audio level 0..1 (speech or mic)
 let muted = store.get("junior_muted") === "1";
@@ -68,7 +94,8 @@ $("mute").textContent = muted ? "🔇" : "🔊";
 function frame(name) { document.querySelectorAll(".frame").forEach((f) => f.classList.toggle("on", f.id === `f_${name}`)); }
 function setState(s) {
   state = s;
-  frame({ listening: "listen", thinking: "think" }[s] || "e1");
+  const b = base();
+  frame(b === "e1" ? ({ listening: "listen", thinking: "think" }[s] || "e1") : b);
   mouthEl.style.opacity = s === "talking" ? 1 : 0;
   status({ listening: "מקשיב... לחץ שוב כשסיימת", thinking: "חושב... 🤔" }[s] || "");
 }
@@ -77,7 +104,8 @@ function bubble(t) { const b = $("bubble"); b.textContent = t; b.style.display =
 
 // ---------- blinking ----------
 function blink(double) {
-  if (state === "thinking" || state === "listening") return;
+  if (state === "thinking" || state === "listening" || state === "react") return;
+  if (kippahOff ? false : (MODES[mode] && MODES[mode].noBlink)) return;
   eyesEl.style.opacity = 1;
   setTimeout(() => { eyesEl.style.opacity = 0; if (double) setTimeout(() => blink(false), 160); }, 110);
 }
@@ -143,17 +171,31 @@ function smoke(green) {
   const fx = $("fx");
   for (let i = 0; i < 7; i++) setTimeout(() => {
     const p = document.createElement("div"); p.className = `puff${green ? " green" : ""}`;
-    p.style.left = `${58 + Math.random() * 8}%`; p.style.top = `${60 + Math.random() * 4}%`;
+    p.style.left = `${44 + Math.random() * 8}%`; p.style.top = `${57 + Math.random() * 4}%`;
     fx.appendChild(p); setTimeout(() => p.remove(), 2700);
   }, i * 260);
 }
-function react(anim) {
-  if (anim === "joint") { smoke(true); flash("grin", 3500); }
-  else if (anim === "cigarette") { smoke(false); flash("grin", 2500); }
+const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+async function sequence(steps) {   // [[frame, ms, fx?], ...]
+  state = "react";
+  for (const [f, ms, fx] of steps) {
+    if (state !== "react") return;
+    frame(f);
+    if (tg && tg.HapticFeedback) tg.HapticFeedback.impactOccurred("light");
+    if (fx) fx();
+    await wait(ms);
+  }
+  if (state === "react") { state = "idle"; frame(base()); }
+}
+async function react(anim) {
+  if (anim === "joint") await sequence([["roll", 1800], ["light_j", 1400], ["smoke_j", 3400, () => smoke(true)], ["grin", 1200]].filter((s) => s[0] !== "grin" || base() === "e1"));
+  else if (anim === "cigarette") await sequence([["light_c", 1400], ["smoke_c", 3200, () => smoke(false)]]);
+  else if (anim === "kippah_off") { kippahOff = true; frame(base()); clearTimeout(kippahTimer); kippahTimer = setTimeout(() => { kippahOff = false; if (state === "idle") frame(base()); }, 20000); }
+  else if (anim === "kippah_on") { kippahOff = false; clearTimeout(kippahTimer); frame(base()); }
   else if (anim === "surprise") flash("surprise", 1500);
   else if (Math.random() < 0.3) flash("grin", 1200);
 }
-function flash(name, ms) { if (state !== "idle") return; frame(name); setTimeout(() => { if (state === "idle") frame("e1"); }, ms); }
+function flash(name, ms) { if (state !== "idle" || base() !== "e1") return; frame(name); setTimeout(() => { if (state === "idle") frame(base()); }, ms); }
 
 // ---------- play reply ----------
 async function playReply(b64) {
@@ -183,6 +225,8 @@ async function fakeTalk(text) {  // no audio (muted): mouth flaps with a synthet
 
 // ---------- talk to Junior ----------
 let busy = false;
+// current mode on open
+if (tg && tg.initData) fetch(API, { method: "POST", headers: { "content-type": "application/json", "x-tg-init": tg.initData }, body: JSON.stringify({ ping: 1 }) }).then((r) => r.json()).then((j) => setMode(j.mode)).catch(() => {});
 async function call(payload) {
   if (!tg || !tg.initData) { bubble("צריך לפתוח את זה מתוך טלגרם (הכפתור בצ'אט עם ג'וניור)."); return; }
   busy = true; setState("thinking");
@@ -193,7 +237,7 @@ async function call(payload) {
     bubble(j.text || "");
     if (j.heard) status(`"${j.heard}"`);
     if (j.audio && !muted) await playReply(j.audio); else await fakeTalk(j.text || "");
-    setState("idle"); react(j.anim);
+    setMode(j.mode); setState("idle"); react(j.anim);
     if (tg.HapticFeedback) tg.HapticFeedback.notificationOccurred("success");
   } catch (e) { bubble(`משהו נתקע: ${e.message}`); setState("idle"); }
   busy = false;
