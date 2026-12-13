@@ -9,8 +9,8 @@
   :root { --bg:#f4f3ef; --ink:#1b1b1b; }
   * { box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
   html,body { margin:0; height:100%; background:var(--bg); transition:background-color .8s; color:var(--ink); font-family:-apple-system,system-ui,"Segoe UI",Arial,sans-serif; overflow:hidden; }
-  #wrap { position:fixed; left:0; right:0; top:calc(env(safe-area-inset-top) + 8vh); display:flex; justify-content:center; }
-  #face { position:relative; width:min(96vw, 62vh); aspect-ratio:812/820; transform-origin:50% 90%; will-change:transform; }
+  #wrap { position:fixed; left:0; right:0; top:calc(env(safe-area-inset-top) + 2vh); bottom:calc(env(safe-area-inset-bottom) + 135px); display:flex; justify-content:center; align-items:flex-end; overflow:visible; }
+  #face { position:relative; width:min(118vw, calc((100vh - 150px) * 0.99)); aspect-ratio:812/820; transform-origin:50% 90%; will-change:transform; }
   #stage { position:fixed; inset:0; background:var(--bg); isolation:isolate; transition:background-color .8s; }
   #wrap { mix-blend-mode:multiply; }
   #modechip { position:fixed; top:calc(env(safe-area-inset-top) + 10px); right:12px; background:#fff; border:2px solid var(--ink); border-radius:999px; padding:4px 12px; font-size:14px; font-weight:700; display:none; z-index:4; }
@@ -26,7 +26,7 @@
   .puff.right { animation-name:puffr; }
   @keyframes puffr { from { transform:translate(0,0) scale(.4); opacity:.8; } to { transform:translate(60px,-200px) scale(2.4); opacity:0; } }
   @keyframes puff { from { transform:translate(0,0) scale(.4); opacity:.9; } to { transform:translate(-40px,-220px) scale(2.6); opacity:0; } }
-  #bubble { position:fixed; left:12px; right:12px; top:calc(env(safe-area-inset-top) + 8px); background:#fff; border:3px solid var(--ink); border-radius:18px; padding:10px 14px; font-size:16px; line-height:1.45; max-height:26vh; overflow:auto; display:none; box-shadow:4px 4px 0 var(--ink); z-index:5; }
+  #bubble { position:fixed; left:12px; right:12px; top:calc(env(safe-area-inset-top) + 8px); background:rgba(255,255,255,.94); border:3px solid var(--ink); border-radius:18px; padding:10px 14px; font-size:16px; line-height:1.45; max-height:22vh; overflow:auto; display:none; box-shadow:4px 4px 0 var(--ink); z-index:5; }
   #status { position:fixed; left:0; right:0; bottom:calc(env(safe-area-inset-bottom) + 112px); text-align:center; font-size:15px; font-weight:600; min-height:20px; }
   #bar { position:fixed; left:12px; right:12px; bottom:calc(env(safe-area-inset-bottom) + 14px); display:flex; gap:10px; align-items:center; }
   #mic { flex:0 0 78px; height:78px; border-radius:50%; border:4px solid var(--ink); background:#f7d046; font-size:32px; box-shadow:4px 4px 0 var(--ink); }
@@ -116,6 +116,17 @@ function blink(double) {
 (function blinkLoop() { setTimeout(() => { blink(Math.random() < 0.2); blinkLoop(); }, 2200 + Math.random() * 3800); })();
 
 // ---------- audio ----------
+const player = new Audio(); player.setAttribute("playsinline", ""); player.preload = "auto";
+const SILENT = "data:audio/mpeg;base64,SUQzBAAAAAAAI1RTU0UAAAAPAAADTGF2ZjYwLjE2LjEwMAAAAAAAAAAAAAAA//NwwAAAAAAAAAAAAEluZm8AAAAPAAAACAAAA/oAR0dHR0dHR0dHR0dHYmJiYmJiYmJiYmJifHx8fHx8fHx8fHx8fJaWlpaWlpaWlpaWlrGxsbGxsbGxsbGxsbHLy8vLy8vLy8vLy8vl5eXl5eXl5eXl5eXl////////////////AAAAAExhdmM2MC4zMQAAAAAAAAAAAAAAACQC1AAAAAAAAAP6yysejgAAAAAAAAAAAAAAAAD/80DEAAAAA0gAAAAATEFNRTMuMTAwVVVVVVVVVVVVVUxBTUUzLjEwMFVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVf/zQsRbAAADSAAAAABVVVVVVVVVVVVVVVVVVVVVVVVVVUxBTUUzLjEwMFVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVf/zQMSkAAADSAAAAABVVVVVVVVVVVVVVVVVVVVVVVVVTEFNRTMuMTAwVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVV//NCxKMAAANIAAAAAFVVVVVVVVVVVVVVVVVVVVVVVVVVTEFNRTMuMTAwVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVV//NAxKQAAANIAAAAAFVVVVVVVVVVVVVVVVVVVVVVVVVMQU1FMy4xMDBVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVX/80LEowAAA0gAAAAAVVVVVVVVVVVVVVVVVVVVVVVVVVVMQU1FMy4xMDBVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVX/80DEpAAAA0gAAAAAVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVf/zQsSjAAADSAAAAABVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVQ==";
+let unlocked = false;
+function unlockAudio() {   // must run inside a tap so later replies can play
+  audioCtx();
+  try { if (navigator.audioSession) navigator.audioSession.type = "playback"; } catch (e) {}
+  if (unlocked) return; unlocked = true;
+  player.src = SILENT; player.muted = true;
+  const p = player.play(); if (p) p.then(() => { player.pause(); player.muted = false; }).catch(() => { player.muted = false; unlocked = false; });
+}
+let env = null;   // precomputed lip-sync envelope [{rms, ratio}] per 23ms
 let ctx = null, analyser = null, freq = null, timeBuf = null, src = null, micSrc = null;
 function audioCtx() {
   if (!ctx) {
@@ -126,8 +137,8 @@ function audioCtx() {
   if (ctx.state === "suspended") ctx.resume();
   return ctx;
 }
-document.addEventListener("touchstart", audioCtx, { once: true });
-document.addEventListener("click", audioCtx, { once: true });
+document.addEventListener("touchstart", unlockAudio, { once: true });
+document.addEventListener("click", unlockAudio, { once: true });
 
 function readLevels() {
   if (!analyser) return { rms: 0, ratio: 1 };
@@ -157,7 +168,9 @@ function pickMouth(rms, ratio, now) {
 let t0 = performance.now();
 function loop(now) {
   const t = (now - t0) / 1000;
-  let { rms, ratio } = (state === "talking" || state === "listening") ? readLevels() : { rms: 0, ratio: 1 };
+  let rms = 0, ratio = 1;
+  if (state === "talking" && env) { const i = Math.floor(player.currentTime / ENV_HOP); const e = env[i] || { rms: 0, ratio: 1 }; rms = e.rms; ratio = e.ratio; }
+  else if (state === "listening") ({ rms, ratio } = readLevels());
   level += (rms - level) * 0.35;
   if (state === "talking") pickMouth(rms, ratio, now);
   const breathe = 1 + Math.sin(t * 1.6) * 0.006;
@@ -203,17 +216,32 @@ async function react(anim) {
 function flash(name, ms) { if (state !== "idle" || base() !== "e1") return; frame(name); setTimeout(() => { if (state === "idle") frame(base()); }, ms); }
 
 // ---------- play reply ----------
+const ENV_HOP = 1024 / 44100;
+async function buildEnv(bin) {   // analyse the reply once (no playback through WebAudio)
+  try {
+    const c = audioCtx();
+    const buf = await new Promise((res, rej) => { const p = c.decodeAudioData(bin.buffer.slice(0), res, rej); if (p && p.then) p.then(res, rej); });
+    const d = buf.getChannelData(0), hop = Math.round(buf.sampleRate * ENV_HOP), out = [];
+    for (let i = 0; i + hop <= d.length; i += hop) {
+      let s = 0, z = 0;
+      for (let k = i; k < i + hop; k++) { s += d[k] * d[k]; if (k > i && (d[k] >= 0) !== (d[k - 1] >= 0)) z++; }
+      out.push({ rms: Math.sqrt(s / hop), ratio: 0.12 / Math.max(z / hop, 0.004) });
+    }
+    return out;
+  } catch (e) { return null; }
+}
 async function playReply(b64) {
-  const c = audioCtx();
   const bin = Uint8Array.from(atob(b64), (ch) => ch.charCodeAt(0));
-  const buf = await c.decodeAudioData(bin.buffer);
-  if (src) try { src.stop(); } catch (e) {}
-  src = c.createBufferSource(); src.buffer = buf;
-  src.connect(analyser); analyser.connect(c.destination);
-  return new Promise((res) => {
-    src.onended = () => { try { analyser.disconnect(c.destination); } catch (e) {} res(); };
-    setState("talking"); src.start();
-  });
+  env = await buildEnv(bin);
+  try { if (navigator.audioSession) navigator.audioSession.type = "playback"; } catch (e) {}
+  player.muted = false; player.volume = 1;
+  player.src = URL.createObjectURL(new Blob([bin], { type: "audio/mpeg" }));
+  setState("talking");
+  try { await player.play(); }
+  catch (e) { status("לחץ על המסך כדי לשמוע 🔊"); env = null; return fakeTalk(" ".repeat(60)); }
+  if (!env) { await new Promise((res) => { player.onended = res; player.onerror = res; }); return; }
+  await new Promise((res) => { player.onended = res; player.onerror = res; });
+  env = null;
 }
 async function fakeTalk(text) {  // no audio (muted): mouth flaps with a synthetic level
   setState("talking");
@@ -241,39 +269,42 @@ async function call(payload) {
     if (!r.ok) throw new Error(j.text || `שגיאה ${r.status}`);
     bubble(j.text || "");
     if (j.heard) status(`"${j.heard}"`);
-    if (j.audio && !muted) await playReply(j.audio); else await fakeTalk(j.text || "");
+    if (j.audio && !muted) await playReply(j.audio);
+    else { if (!muted && j.text) status("(בלי קול הפעם)"); await fakeTalk(j.text || ""); }
     setMode(j.mode); setState("idle"); react(j.anim);
     if (tg.HapticFeedback) tg.HapticFeedback.notificationOccurred("success");
   } catch (e) { bubble(`משהו נתקע: ${e.message}`); setState("idle"); }
   busy = false;
 }
-$("send").onclick = () => { const t = $("txt").value.trim(); if (!t || busy) return; audioCtx(); $("txt").value = ""; $("txt").blur(); call({ text: t }); };
+$("send").onclick = () => { const t = $("txt").value.trim(); if (!t || busy) return; unlockAudio(); $("txt").value = ""; $("txt").blur(); call({ text: t }); };
 $("txt").addEventListener("keydown", (e) => { if (e.key === "Enter") $("send").onclick(); });
-$("mute").onclick = () => { muted = !muted; store.set("junior_muted", muted ? "1" : "0"); $("mute").textContent = muted ? "🔇" : "🔊"; if (muted && src) try { src.stop(); } catch (e) {} };
+$("mute").onclick = () => { muted = !muted; store.set("junior_muted", muted ? "1" : "0"); $("mute").textContent = muted ? "🔇" : "🔊"; if (muted) try { player.pause(); } catch (e) {} };
 
-let recorder = null, chunks = [];
+let recorder = null, chunks = [], recStart = 0;
 $("mic").onclick = async () => {
-  audioCtx();
+  unlockAudio();
   if (recorder && recorder.state === "recording") { recorder.stop(); return; }
   if (busy) return;
   try {
-    const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+    try { if (navigator.audioSession) navigator.audioSession.type = "play-and-record"; } catch (e) {}
+    const stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true, channelCount: 1 } });
     micSrc = ctx.createMediaStreamSource(stream); micSrc.connect(analyser);  // to nod along while you talk (not routed to speakers)
     const type = ["audio/mp4", "audio/webm;codecs=opus", "audio/webm", "audio/ogg"].find((t) => window.MediaRecorder && MediaRecorder.isTypeSupported(t)) || "";
-    recorder = new MediaRecorder(stream, type ? { mimeType: type } : undefined);
+    recorder = new MediaRecorder(stream, Object.assign({ audioBitsPerSecond: 128000 }, type ? { mimeType: type } : {}));
     chunks = [];
     recorder.ondataavailable = (e) => e.data.size && chunks.push(e.data);
     recorder.onstop = async () => {
       stream.getTracks().forEach((t) => t.stop());
+      try { if (navigator.audioSession) navigator.audioSession.type = "playback"; } catch (e) {}
       try { micSrc.disconnect(); } catch (e) {}
       $("mic").classList.remove("rec");
       const blob = new Blob(chunks, { type: recorder.mimeType || type || "audio/mp4" });
       recorder = null;
-      if (blob.size < 2000) { setState("idle"); status("לא שמעתי, נסה שוב"); return; }
+      if (Date.now() - recStart < 700 || blob.size < 1500) { setState("idle"); status("לא שמעתי, נסה שוב"); return; }
       const b64 = await new Promise((res) => { const fr = new FileReader(); fr.onload = () => res(String(fr.result).split(",")[1]); fr.readAsDataURL(blob); });
       call({ audio: b64, mime: blob.type });
     };
-    recorder.start();
+    recorder.start(250); recStart = Date.now();
     $("mic").classList.add("rec"); bubble(""); setState("listening");
     if (tg && tg.HapticFeedback) tg.HapticFeedback.impactOccurred("medium");
   } catch (e) { status("אין גישה למיקרופון. תכתוב לי במקום 👇"); setState("idle"); }
