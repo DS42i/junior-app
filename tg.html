@@ -30,10 +30,10 @@
   #status { position:fixed; left:0; right:0; bottom:calc(env(safe-area-inset-bottom) + 112px); text-align:center; font-size:15px; font-weight:600; min-height:20px; }
   #bar { position:fixed; left:12px; right:12px; bottom:calc(env(safe-area-inset-bottom) + 14px); display:flex; gap:10px; align-items:center; }
   #gamesbtn { position:fixed; top:calc(env(safe-area-inset-top) + 8px); left:12px; width:46px; height:46px; border-radius:50%; border:3px solid var(--ink); background:#fff; font-size:22px; z-index:4; box-shadow:3px 3px 0 var(--ink); }
-  #game { position:fixed; left:0; right:0; bottom:0; top:31vh; width:100%; border:0; border-top:3px solid var(--ink); background:#f4f3ef; display:none; z-index:6; }
+  #game { position:fixed; left:0; right:0; bottom:0; top:31vh; width:100%; height:69vh; border:0; border-top:3px solid var(--ink); background:#f4f3ef; display:none; z-index:6; }
   body.gaming #game { display:block; }
   body.gaming #bar, body.gaming #status, body.gaming #modechip, body.gaming #gamesbtn { display:none; }
-  body.gaming #wrap { top:calc(env(safe-area-inset-top)); bottom:auto; height:31vh; justify-content:flex-start; align-items:flex-start; padding-left:2vw; }
+  body.gaming #wrap { direction:ltr; top:calc(env(safe-area-inset-top)); bottom:auto; height:31vh; justify-content:flex-start; align-items:flex-start; padding-left:2vw; }
   body.gaming #face { width:calc(31vh * 0.99); }
   body.gaming #bubble { top:calc(env(safe-area-inset-top) + 10px); left:calc(31vh * 0.82); right:8px; font-size:14px; max-height:24vh; padding:8px 10px; }
   #mic { flex:0 0 78px; height:78px; border-radius:50%; border:4px solid var(--ink); background:#f7d046; font-size:32px; box-shadow:4px 4px 0 var(--ink); }
