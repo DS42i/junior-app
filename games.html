@@ -1,0 +1,767 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>משחקים עם ג'וניור</title>
+<style>
+  :root { --bg:#f4f3ef; --ink:#1b1b1b; --y:#f7d046; }
+  * { box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
+  html,body { margin:0; height:100%; background:var(--bg); color:var(--ink); font-family:-apple-system,system-ui,"Segoe UI",Arial,sans-serif; overflow:hidden; }
+  body { display:flex; flex-direction:column; }
+  header { flex:0 0 46px; display:flex; align-items:center; gap:8px; padding:6px 10px; }
+  header button { height:34px; min-width:34px; border:2px solid var(--ink); border-radius:10px; background:#fff; font-size:15px; font-weight:700; padding:0 10px; }
+  #title { flex:1; text-align:center; font-weight:800; font-size:17px; }
+  #menu, #play { flex:1; min-height:0; display:none; flex-direction:column; }
+  .show { display:flex !important; }
+  #menu { padding:6px 12px 12px; gap:10px; overflow:auto; }
+  .seg { display:flex; border:2px solid var(--ink); border-radius:12px; overflow:hidden; }
+  .seg button { flex:1; height:38px; border:0; background:#fff; font-size:15px; font-weight:700; }
+  .seg button + button { border-right:2px solid var(--ink); }
+  .seg button.on { background:var(--y); }
+  .cards { display:grid; grid-template-columns:1fr 1fr; gap:10px; }
+  .card { border:3px solid var(--ink); border-radius:16px; background:#fff; padding:12px 8px; text-align:center; box-shadow:3px 3px 0 var(--ink); }
+  .card .ic { font-size:34px; line-height:1.1; }
+  .card .nm { font-weight:800; font-size:17px; margin-top:4px; }
+  .card .st { font-size:12px; color:#555; margin-top:3px; }
+  #info { flex:0 0 26px; text-align:center; font-weight:700; font-size:15px; padding:2px 8px; }
+  #board { flex:1; min-height:0; display:flex; align-items:center; justify-content:center; padding:4px; position:relative; }
+  #controls { flex:0 0 56px; display:flex; gap:8px; justify-content:center; align-items:center; padding:4px 10px 10px; }
+  #controls button { height:42px; padding:0 16px; border:3px solid var(--ink); border-radius:12px; background:var(--y); font-size:16px; font-weight:800; box-shadow:3px 3px 0 var(--ink); }
+  #controls button.sec { background:#fff; }
+  #controls button:disabled { opacity:.4; }
+  /* tic tac toe */
+  .ttt { display:grid; grid-template-columns:repeat(3,1fr); gap:6px; direction:ltr; }
+  .ttt .cell { border:3px solid var(--ink); border-radius:14px; background:#fff; font-size:min(16vw,70px); font-weight:900; display:flex; align-items:center; justify-content:center; }
+  .ttt .cell.X { color:#d23b2e; } .ttt .cell.O { color:#2a62c9; }
+  /* connect four */
+  .c4 { display:grid; grid-template-columns:repeat(7,1fr); gap:4px; background:#2a62c9; padding:6px; border-radius:14px; border:3px solid var(--ink); direction:ltr; }
+  .c4 div { border-radius:50%; background:var(--bg); aspect-ratio:1; border:2px solid #1d3f86; }
+  .c4 div.u { background:#e8463a; } .c4 div.a { background:var(--y); } .c4 div.win { box-shadow:0 0 0 4px #fff inset; }
+  /* checkers & chess */
+  .grid8 { display:grid; grid-template-columns:repeat(8,1fr); border:3px solid var(--ink); direction:ltr; }
+  .grid8 > div { aspect-ratio:1; display:flex; align-items:center; justify-content:center; position:relative; }
+  .lt { background:#efd9b4; } .dk { background:#b07d4f; }
+  .sel { box-shadow:inset 0 0 0 4px var(--y); }
+  .last { box-shadow:inset 0 0 0 3px rgba(40,140,60,.65); }
+  .chk { background:radial-gradient(#ff5b4d,#c0392b) !important; }
+  .dot::after { content:""; position:absolute; width:30%; height:30%; border-radius:50%; background:rgba(30,30,30,.35); }
+  .man { width:78%; height:78%; border-radius:50%; border:3px solid var(--ink); display:flex; align-items:center; justify-content:center; font-size:60%; }
+  .man.u { background:#fafafa; } .man.a { background:#3a2a1f; color:var(--y); }
+  .pc { font-size:min(9.5vw,44px); line-height:1; }
+  .pc.w { color:#fff; text-shadow:0 0 2px #000, 0 0 2px #000, 0 0 1px #000; }
+  .pc.b { color:#1a1a1a; }
+  canvas { touch-action:manipulation; }
+  #result { position:absolute; inset:0; display:none; align-items:center; justify-content:center; background:rgba(244,243,239,.82); z-index:5; }
+  #result .box { background:#fff; border:3px solid var(--ink); border-radius:18px; padding:18px 20px; text-align:center; box-shadow:4px 4px 0 var(--ink); }
+  #result .big { font-size:24px; font-weight:900; margin-bottom:12px; }
+  #result button { height:42px; padding:0 16px; margin:4px; border:3px solid var(--ink); border-radius:12px; background:var(--y); font-size:16px; font-weight:800; }
+  #toast { position:fixed; left:12px; right:12px; top:52px; background:#fff; border:2px solid var(--ink); border-radius:12px; padding:8px 12px; display:none; z-index:9; font-weight:600; }
+</style>
+</head>
+<body>
+<header><button id="close">✕</button><div id="title">משחקים עם ג'וניור</div><button id="back">תפריט</button></header>
+<div id="menu">
+  <div class="seg" id="lvl"><button data-l="0">קל</button><button data-l="1">רגיל</button><button data-l="2">קשה</button></div>
+  <div class="cards" id="cards"></div>
+</div>
+<div id="play">
+  <div id="info"></div>
+  <div id="board"></div>
+  <div id="controls"></div>
+</div>
+<div id="toast"></div>
+<script>
+"use strict";
+const $ = (id) => document.getElementById(id);
+const P = window.parent && window.parent !== window ? window.parent : null;
+const store = {
+  get(k, d) { try { const v = localStorage.getItem(k); return v == null ? d : JSON.parse(v); } catch (e) { return d; } },
+  set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} },
+};
+const pick = (a) => a[Math.floor(Math.random() * a.length)];
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+// ---------- Junior's trash talk ----------
+const L = {
+  start: ["יאללה, בוא נראה מה אתה שווה", "תתכונן להפסיד בכבוד, אחי", "אני מחמם את האצבעות, קדימה", "רק שלא תבכה אחר כך"],
+  aiGood: ["ראית את זה? מקצוען", "איזה מהלך עשיתי, וואלה", "תרשום את זה בספרים", "קלאסה, אין מה לעשות"],
+  userGood: ["וואלה מהלך יפה, לא ציפיתי", "אוקיי אוקיי, התעוררת", "זה היה מזל וזהו"],
+  userHits: ["אאוץ', למה ככה?", "בסדר, אני זוכר את זה", "נו באמת, אחי", "יאללה, הפעם עברת"],
+  aiHits: ["סליחה, לא סליחה", "תפסתי אותך בול", "שלום ולא להתראות", "ככה זה כשמשחקים עם גדולים"],
+  userDouble: ["דאבל? איזה מזל יש לך", "מי סידר לך את הקוביות?", "וואו, הקוביות אוהבות אותך היום"],
+  aiDouble: ["דאבל! ככה זה כשאתה טוב", "הקוביות איתי, אחי"],
+  check: ["שח! תשמור על המלך", "שח. מה תעשה עכשיו?"],
+  aiWin: ["ניצחתי! תנסה שוב, אולי תצליח", "גמרנו. ג'וניור אחת, דניאל אפס", "לא נורא אחי, בפעם הבאה אולי"],
+  userWin: ["טוב ניצחת, אבל רק כי נתתי לך", "כל הכבוד אחי, מגיע לך", "וואלה ניצחת. סיבוב חוזר?"],
+  draw: ["תיקו. אף אחד לא נשבר", "תיקו, נכריע בסיבוב הבא"],
+  noMoves: ["אין לך מהלכים, אחי. תורי", "תקוע? יאללה, אני ממשיך"],
+};
+let lastTalk = 0;
+function talk(key, prob = 1, face) {
+  if (Math.random() > prob) return;
+  const big = key === "aiWin" || key === "userWin" || key === "draw";
+  const now = Date.now();
+  if (!big && now - lastTalk < 3000) return;
+  lastTalk = now;
+  const t = pick(L[key]);
+  if (P && P.juniorSay) P.juniorSay(t, { face, force: big });
+  else { const el = $("toast"); el.textContent = t; el.style.display = "block"; clearTimeout(talk.h); talk.h = setTimeout(() => (el.style.display = "none"), 2500); }
+}
+function haptic(kind) {
+  try { const w = (P && P.Telegram && P.Telegram.WebApp) || (window.Telegram && Telegram.WebApp); if (w && w.HapticFeedback) w.HapticFeedback.impactOccurred(kind || "light"); } catch (e) {}
+}
+const info = (t) => ($("info").textContent = t);
+
+// ---------- menu, levels, stats ----------
+let level = store.get("jr_level", 1);
+const GAMES = [
+  { id: "backgammon", icon: "🎲", name: "שש בש", start: () => startBG() },
+  { id: "chess", icon: "♞", name: "שחמט", start: () => startChess() },
+  { id: "checkers", icon: "⛀", name: "דמקה", start: () => startCheckers() },
+  { id: "four", icon: "🔴", name: "ארבע בשורה", start: () => startFour() },
+  { id: "tictactoe", icon: "❌", name: "איקס עיגול", start: () => startTTT() },
+];
+let current = null, session = 0;
+function stats() { return store.get("jr_stats", {}); }
+function record(game, res) { const s = stats(); s[game] = s[game] || { w: 0, l: 0, d: 0 }; s[game][res]++; store.set("jr_stats", s); }
+function renderMenu() {
+  document.querySelectorAll("#lvl button").forEach((b) => b.classList.toggle("on", +b.dataset.l === level));
+  const s = stats();
+  $("cards").innerHTML = "";
+  for (const g of GAMES) {
+    const st = s[g.id] || { w: 0, l: 0, d: 0 };
+    const c = document.createElement("button"); c.className = "card";
+    c.innerHTML = `<div class="ic">${g.icon}</div><div class="nm">${g.name}</div><div class="st">אתה ${st.w} · ג'וניור ${st.l}${st.d ? ` · תיקו ${st.d}` : ""}</div>`;
+    c.onclick = () => { location.hash = g.id; };
+    $("cards").appendChild(c);
+  }
+}
+document.querySelectorAll("#lvl button").forEach((b) => (b.onclick = () => { level = +b.dataset.l; store.set("jr_level", level); renderMenu(); }));
+$("close").onclick = () => { if (P && P.closeGame) P.closeGame(); else history.back(); };
+$("back").onclick = () => { location.hash = ""; };
+function route() {
+  session++;
+  const id = location.hash.slice(1);
+  const g = GAMES.find((x) => x.id === id);
+  $("menu").classList.toggle("show", !g); $("play").classList.toggle("show", !!g);
+  $("back").style.visibility = g ? "visible" : "hidden";
+  $("title").textContent = g ? g.name : "משחקים עם ג'וניור";
+  $("board").innerHTML = ""; $("controls").innerHTML = ""; info("");
+  current = g ? g.id : null;
+  if (g) requestAnimationFrame(() => { g.start(); talk("start", 0.8); });
+  else renderMenu();
+}
+window.addEventListener("hashchange", route);
+function boardSize(ratio = 1) { const el = $("board"); return Math.floor(Math.min(el.clientWidth - 8, (el.clientHeight - 8) * ratio)); }
+function button(label, fn, cls) { const b = document.createElement("button"); b.textContent = label; b.onclick = fn; if (cls) b.className = cls; $("controls").appendChild(b); return b; }
+function endGame(res, extra) {   // res from Daniel's side: w / l / d
+  record(current, res);
+  talk(res === "w" ? "userWin" : res === "l" ? "aiWin" : "draw", 1, res === "l" ? "grin" : res === "w" ? "surprise" : undefined);
+  haptic("heavy");
+  const box = document.createElement("div"); box.id = "result";
+  box.innerHTML = `<div class="box"><div class="big">${res === "w" ? "ניצחת! 🏆" : res === "l" ? "ג'וניור ניצח 😏" : "תיקו 🤝"}</div>${extra ? `<div style="margin:-6px 0 10px">${extra}</div>` : ""}<button id="again">עוד סיבוב</button><button id="tomenu" style="background:#fff">תפריט</button></div>`;
+  $("board").appendChild(box); box.style.display = "flex";
+  $("again").onclick = () => route();
+  $("tomenu").onclick = () => { location.hash = ""; };
+}
+function alive(s) { return s === session; }
+
+// =====================================================================
+// TIC TAC TOE
+// =====================================================================
+function startTTT() {
+  const me = session, b = Array(9).fill(null);
+  let over = false, wait = false;
+  const g = document.createElement("div"); g.className = "ttt";
+  const sz = boardSize(); g.style.width = g.style.height = sz + "px";
+  $("board").appendChild(g);
+  const cells = [...Array(9)].map((_, i) => { const c = document.createElement("button"); c.className = "cell"; c.onclick = () => user(i); g.appendChild(c); return c; });
+  const LN = [[0,1,2],[3,4,5],[6,7,8],[0,3,6],[1,4,7],[2,5,8],[0,4,8],[2,4,6]];
+  const win = (x) => { for (const l of LN) if (x[l[0]] && x[l[0]] === x[l[1]] && x[l[1]] === x[l[2]]) return x[l[0]]; return x.every((v) => v) ? "d" : null; };
+  const draw = () => cells.forEach((c, i) => { c.textContent = b[i] === "X" ? "✕" : b[i] === "O" ? "◯" : ""; c.className = "cell " + (b[i] || ""); });
+  function mm(x, pl, depth) {
+    const w = win(x); if (w === "O") return 10 - depth; if (w === "X") return depth - 10; if (w === "d") return 0;
+    let best = pl === "O" ? -99 : 99;
+    for (let i = 0; i < 9; i++) if (!x[i]) { x[i] = pl; const s = mm(x, pl === "O" ? "X" : "O", depth + 1); x[i] = null; best = pl === "O" ? Math.max(best, s) : Math.min(best, s); }
+    return best;
+  }
+  function done() { const w = win(b); if (!w) return false; over = true; setTimeout(() => endGame(w === "X" ? "w" : w === "O" ? "l" : "d"), 400); return true; }
+  function user(i) { if (over || wait || b[i]) return; b[i] = "X"; haptic(); draw(); if (done()) return; wait = true; info("ג'וניור חושב..."); setTimeout(ai, 550); }
+  function ai() {
+    if (!alive(me)) return;
+    const free = b.map((v, i) => (v ? -1 : i)).filter((i) => i >= 0);
+    let mv = free[0];
+    if (Math.random() < [0.6, 0.2, 0][level]) mv = pick(free);
+    else { let best = -99; for (const i of free) { b[i] = "O"; const s = mm(b, "X", 1); b[i] = null; if (s > best) { best = s; mv = i; } } }
+    b[mv] = "O"; draw(); wait = false; info("תורך (✕)"); done();
+  }
+  draw(); info("תורך (✕)");
+}
+
+// =====================================================================
+// CONNECT FOUR
+// =====================================================================
+function startFour() {
+  const me = session, R = 6, C = 7, b = new Array(R * C).fill(0);   // 1 = Daniel, 2 = Junior
+  let over = false, wait = false;
+  const g = document.createElement("div"); g.className = "c4";
+  const sz = boardSize(7 / 6); g.style.width = sz + "px";
+  $("board").appendChild(g);
+  const cells = [...Array(R * C)].map((_, i) => { const d = document.createElement("div"); d.onclick = () => user(i % C); g.appendChild(d); return d; });
+  const draw = (winCells = []) => cells.forEach((d, i) => { d.className = (b[i] === 1 ? "u" : b[i] === 2 ? "a" : "") + (winCells.includes(i) ? " win" : ""); });
+  const drop = (c, p) => { for (let r = R - 1; r >= 0; r--) if (!b[r * C + c]) { b[r * C + c] = p; return r; } return -1; };
+  function line() {
+    for (let r = 0; r < R; r++) for (let c = 0; c < C; c++) {
+      const p = b[r * C + c]; if (!p) continue;
+      for (const [dr, dc] of [[0,1],[1,0],[1,1],[1,-1]]) {
+        const cs = [r * C + c]; let ok = true;
+        for (let k = 1; k < 4; k++) { const rr = r + dr * k, cc = c + dc * k; if (rr < 0 || rr >= R || cc < 0 || cc >= C || b[rr * C + cc] !== p) { ok = false; break; } cs.push(rr * C + cc); }
+        if (ok) return { p, cs };
+      }
+    }
+    return b.every((v) => v) ? { p: "d", cs: [] } : null;
+  }
+  function evalB() {
+    let s = 0;
+    for (let r = 0; r < R; r++) s += (b[r * C + 3] === 2 ? 3 : b[r * C + 3] === 1 ? -3 : 0);
+    for (let r = 0; r < R; r++) for (let c = 0; c < C; c++) for (const [dr, dc] of [[0,1],[1,0],[1,1],[1,-1]]) {
+      const er = r + dr * 3, ec = c + dc * 3; if (er < 0 || er >= R || ec < 0 || ec >= C) continue;
+      let a = 0, u = 0; for (let k = 0; k < 4; k++) { const v = b[(r + dr * k) * C + c + dc * k]; if (v === 2) a++; else if (v === 1) u++; }
+      if (a && u) continue;
+      if (a === 3) s += 6; else if (a === 2) s += 2;
+      if (u === 3) s -= 8; else if (u === 2) s -= 2;
+    }
+    return s;
+  }
+  const ORDER = [3, 2, 4, 1, 5, 0, 6];
+  function mm(depth, alpha, beta, max) {
+    const w = line();
+    if (w) return w.p === 2 ? 100000 + depth : w.p === 1 ? -100000 - depth : 0;
+    if (!depth) return evalB();
+    let v = max ? -Infinity : Infinity;
+    for (const c of ORDER) {
+      const r = drop(c, max ? 2 : 1); if (r < 0) continue;
+      const s = mm(depth - 1, alpha, beta, !max); b[r * C + c] = 0;
+      if (max) { v = Math.max(v, s); alpha = Math.max(alpha, v); } else { v = Math.min(v, s); beta = Math.min(beta, v); }
+      if (alpha >= beta) break;
+    }
+    return v;
+  }
+  function finish() {
+    const w = line(); if (!w) return false;
+    over = true; draw(w.cs);
+    setTimeout(() => endGame(w.p === 1 ? "w" : w.p === 2 ? "l" : "d"), 700);
+    return true;
+  }
+  function user(c) {
+    if (over || wait) return;
+    if (drop(c, 1) < 0) return;
+    haptic(); draw(); if (finish()) return;
+    wait = true; info("ג'וניור חושב..."); setTimeout(ai, 450);
+  }
+  function ai() {
+    if (!alive(me)) return;
+    const legal = ORDER.filter((c) => !b[c]);
+    let best = legal[0];
+    if (Math.random() < [0.4, 0.08, 0][level]) best = pick(legal);
+    else {
+      let bv = -Infinity;
+      for (const c of legal) { const r = drop(c, 2); const s = mm([2, 5, 7][level], -Infinity, Infinity, false); b[r * C + c] = 0; if (s > bv) { bv = s; best = c; } }
+      if (bv > 90000) talk("aiGood", 0.5, "grin");
+    }
+    drop(best, 2); draw(); wait = false; info("תורך (אדום)"); finish();
+  }
+  draw(); info("תורך (אדום). לחץ על עמודה");
+}
+
+// =====================================================================
+// CHECKERS (Israeli style: men capture backwards, flying kings, capture is mandatory)
+// =====================================================================
+function startCheckers() {
+  const me = session;
+  let b = new Array(64).fill(0);   // 1 man / 2 king for Daniel (bottom), -1 / -2 for Junior
+  for (let r = 0; r < 8; r++) for (let c = 0; c < 8; c++) if ((r + c) % 2) { if (r < 3) b[r * 8 + c] = -1; else if (r > 4) b[r * 8 + c] = 1; }
+  const DIRS = [[-1,-1],[-1,1],[1,-1],[1,1]];
+  const inb = (r, c) => r >= 0 && r < 8 && c >= 0 && c < 8;
+  function caps(bd, sq, origin, path, taken, piece, out) {
+    const side = Math.sign(piece), king = Math.abs(piece) === 2, r = sq >> 3, c = sq & 7;
+    const empty = (s) => bd[s] === 0 || s === origin;
+    let found = false;
+    for (const [dr, dc] of DIRS) {
+      if (!king) {
+        const r1 = r + dr, c1 = c + dc, r2 = r + 2 * dr, c2 = c + 2 * dc;
+        if (!inb(r2, c2)) continue;
+        const s1 = r1 * 8 + c1, s2 = r2 * 8 + c2;
+        if (Math.sign(bd[s1]) === -side && !taken.includes(s1) && empty(s2)) { found = true; caps(bd, s2, origin, path.concat(s2), taken.concat(s1), piece, out); }
+      } else {
+        let rr = r + dr, cc = c + dc;
+        while (inb(rr, cc) && empty(rr * 8 + cc)) { rr += dr; cc += dc; }
+        if (!inb(rr, cc)) continue;
+        const s1 = rr * 8 + cc;
+        if (Math.sign(bd[s1]) !== -side || taken.includes(s1)) continue;
+        rr += dr; cc += dc;
+        while (inb(rr, cc) && empty(rr * 8 + cc)) { const s2 = rr * 8 + cc; found = true; caps(bd, s2, origin, path.concat(s2), taken.concat(s1), piece, out); rr += dr; cc += dc; }
+      }
+    }
+    if (!found && taken.length) out.push({ path, taken });
+  }
+  function moves(bd, side) {
+    const out = [];
+    for (let s = 0; s < 64; s++) if (Math.sign(bd[s]) === side) caps(bd, s, s, [s], [], bd[s], out);
+    if (out.length) return out;
+    for (let s = 0; s < 64; s++) {
+      if (Math.sign(bd[s]) !== side) continue;
+      const r = s >> 3, c = s & 7, king = Math.abs(bd[s]) === 2;
+      for (const [dr, dc] of DIRS) {
+        if (!king && dr !== (side === 1 ? -1 : 1)) continue;
+        let rr = r + dr, cc = c + dc;
+        while (inb(rr, cc) && bd[rr * 8 + cc] === 0) { out.push({ path: [s, rr * 8 + cc], taken: [] }); if (!king) break; rr += dr; cc += dc; }
+      }
+    }
+    return out;
+  }
+  function apply(bd, m) {
+    const n = bd.slice(), from = m.path[0], to = m.path[m.path.length - 1];
+    let p = n[from]; n[from] = 0; for (const t of m.taken) n[t] = 0;
+    if (p === 1 && to >> 3 === 0) p = 2; if (p === -1 && to >> 3 === 7) p = -2;
+    n[to] = p; return n;
+  }
+  function evalB(bd) {   // Junior's perspective
+    let s = 0;
+    for (let i = 0; i < 64; i++) { const v = bd[i]; if (!v) continue; const r = i >> 3, c = i & 7;
+      const val = Math.abs(v) === 2 ? 330 : 100 + (v < 0 ? r : 7 - r) * 4 + (c > 1 && c < 6 ? 3 : 0);
+      s += v < 0 ? val : -val; }
+    return s;
+  }
+  function mm(bd, depth, alpha, beta, side) {
+    const ms = moves(bd, side);
+    if (!ms.length) return side === -1 ? -100000 - depth : 100000 + depth;
+    if (!depth) return evalB(bd);
+    if (side === -1) { let v = -Infinity; for (const m of ms) { v = Math.max(v, mm(apply(bd, m), depth - 1, alpha, beta, 1)); alpha = Math.max(alpha, v); if (alpha >= beta) break; } return v; }
+    let v = Infinity; for (const m of ms) { v = Math.min(v, mm(apply(bd, m), depth - 1, alpha, beta, -1)); beta = Math.min(beta, v); if (alpha >= beta) break; } return v;
+  }
+  const g = document.createElement("div"); g.className = "grid8";
+  const sz = boardSize(); g.style.width = g.style.height = sz + "px";
+  $("board").appendChild(g);
+  const cells = [...Array(64)].map((_, i) => { const d = document.createElement("div"); d.onclick = () => tap(i); g.appendChild(d); return d; });
+  let legal = [], sel = [], over = false, wait = false, last = [], quiet = 0;
+  function draw() {
+    const next = new Set(legal.filter((m) => sel.length && sel.every((s, k) => m.path[k] === s)).map((m) => m.path[sel.length]).filter((x) => x != null));
+    cells.forEach((d, i) => {
+      const r = i >> 3, c = i & 7;
+      d.className = ((r + c) % 2 ? "dk" : "lt") + (sel.includes(i) ? " sel" : "") + (last.includes(i) ? " last" : "") + (next.has(i) ? " dot" : "");
+      const v = b[i];
+      d.innerHTML = v ? `<div class="man ${v > 0 ? "u" : "a"}">${Math.abs(v) === 2 ? "♛" : ""}</div>` : "";
+    });
+  }
+  function userTurn() {
+    legal = moves(b, 1); sel = [];
+    if (!legal.length) { over = true; draw(); setTimeout(() => endGame("l"), 500); return; }
+    info(legal[0].taken.length ? "חובה לאכול!" : "תורך (לבן)"); draw();
+  }
+  function tap(i) {
+    if (over || wait) return;
+    if (Math.sign(b[i]) === 1 && legal.some((m) => m.path[0] === i)) { sel = [i]; draw(); return; }
+    if (!sel.length) return;
+    const cand = legal.filter((m) => sel.every((s, k) => m.path[k] === s) && m.path[sel.length] === i);
+    if (!cand.length) return;
+    sel = sel.concat(i);
+    const full = cand.find((m) => m.path.length === sel.length);
+    if (!full) { draw(); return; }
+    haptic(); b = apply(b, full); last = full.path.slice();
+    if (full.taken.length) { quiet = 0; talk("userHits", full.taken.length > 1 ? 0.9 : 0.45, "surprise"); } else quiet++;
+    sel = []; legal = []; draw();
+    if (quiet >= 60) { over = true; setTimeout(() => endGame("d"), 400); return; }
+    wait = true; info("ג'וניור חושב..."); setTimeout(ai, 450);
+  }
+  function ai() {
+    if (!alive(me)) return;
+    const ms = moves(b, -1);
+    if (!ms.length) { over = true; endGame("w"); return; }
+    let best = ms[0];
+    if (Math.random() < [0.45, 0.1, 0][level]) best = pick(ms);
+    else { let bv = -Infinity; for (const m of ms) { const v = mm(apply(b, m), [1, 3, 5][level], -Infinity, Infinity, 1) + Math.random(); if (v > bv) { bv = v; best = m; } } }
+    b = apply(b, best); last = best.path.slice();
+    if (best.taken.length) { quiet = 0; talk("aiHits", best.taken.length > 1 ? 0.9 : 0.4, "grin"); } else quiet++;
+    wait = false;
+    if (quiet >= 60) { over = true; draw(); setTimeout(() => endGame("d"), 400); return; }
+    userTurn();
+  }
+  userTurn();
+}
+
+// =====================================================================
+// CHESS (own engine: full rules incl. castling, en passant, promotion)
+// =====================================================================
+function startChess() {
+  const me = session;
+  const isW = (p) => !!p && p === p.toUpperCase();
+  const init = "rnbqkbnrpppppppp" + " ".repeat(32) + "PPPPPPPPRNBQKBNR";
+  let S = { b: init.split("").map((x) => (x === " " ? null : x)), turn: "w", cs: { K: 1, Q: 1, k: 1, q: 1 }, ep: -1, half: 0 };
+  const KN = [[1,2],[2,1],[-1,2],[-2,1],[1,-2],[2,-1],[-1,-2],[-2,-1]];
+  const DG = [[1,1],[1,-1],[-1,1],[-1,-1]], OR = [[1,0],[-1,0],[0,1],[0,-1]];
+  const inb = (r, c) => r >= 0 && r < 8 && c >= 0 && c < 8;
+  function att(b, sq, byW) {
+    const r = sq >> 3, c = sq & 7;
+    const pr = byW ? r + 1 : r - 1;
+    for (const dc of [-1, 1]) if (inb(pr, c + dc) && b[pr * 8 + c + dc] === (byW ? "P" : "p")) return true;
+    for (const [dr, dc] of KN) if (inb(r + dr, c + dc) && b[(r + dr) * 8 + c + dc] === (byW ? "N" : "n")) return true;
+    for (let dr = -1; dr <= 1; dr++) for (let dc = -1; dc <= 1; dc++) if ((dr || dc) && inb(r + dr, c + dc) && b[(r + dr) * 8 + c + dc] === (byW ? "K" : "k")) return true;
+    for (const [dirs, kinds] of [[DG, "bq"], [OR, "rq"]]) for (const [dr, dc] of dirs) {
+      let rr = r + dr, cc = c + dc;
+      while (inb(rr, cc)) { const p = b[rr * 8 + cc]; if (p) { if (isW(p) === byW && kinds.includes(p.toLowerCase())) return true; break; } rr += dr; cc += dc; }
+    }
+    return false;
+  }
+  function pseudo(s) {
+    const out = [], b = s.b, w = s.turn === "w";
+    for (let i = 0; i < 64; i++) {
+      const p = b[i]; if (!p || isW(p) !== w) continue;
+      const r = i >> 3, c = i & 7, t = p.toLowerCase();
+      const add = (to, flag) => { const tp = b[to]; if (tp && isW(tp) === w) return false; out.push({ from: i, to, cap: tp || (flag === "ep" ? "p" : null), flag, promo: t === "p" && (to >> 3 === 0 || to >> 3 === 7) }); return !tp; };
+      if (t === "p") {
+        const d = w ? -1 : 1, r1 = r + d;
+        if (r1 < 0 || r1 > 7) continue;
+        if (!b[r1 * 8 + c]) { add(r1 * 8 + c); const f2 = (r + 2 * d) * 8 + c; if (r === (w ? 6 : 1) && !b[f2]) add(f2); }
+        for (const dc of [-1, 1]) { const cc = c + dc; if (cc < 0 || cc > 7) continue; const to = r1 * 8 + cc; if (b[to] && isW(b[to]) !== w) add(to); else if (to === s.ep) add(to, "ep"); }
+      } else if (t === "n") { for (const [dr, dc] of KN) if (inb(r + dr, c + dc)) add((r + dr) * 8 + c + dc); }
+      else if (t === "k") {
+        for (let dr = -1; dr <= 1; dr++) for (let dc = -1; dc <= 1; dc++) if ((dr || dc) && inb(r + dr, c + dc)) add((r + dr) * 8 + c + dc);
+        const home = w ? 60 : 4, R = w ? "R" : "r", ks = w ? "K" : "k", qs = w ? "Q" : "q";
+        if (i === home && !att(b, home, !w)) {
+          if (s.cs[ks] && !b[home + 1] && !b[home + 2] && b[home + 3] === R && !att(b, home + 1, !w) && !att(b, home + 2, !w)) out.push({ from: i, to: home + 2, flag: "castle" });
+          if (s.cs[qs] && !b[home - 1] && !b[home - 2] && !b[home - 3] && b[home - 4] === R && !att(b, home - 1, !w) && !att(b, home - 2, !w)) out.push({ from: i, to: home - 2, flag: "castle" });
+        }
+      } else {
+        const dirs = t === "b" ? DG : t === "r" ? OR : DG.concat(OR);
+        for (const [dr, dc] of dirs) { let rr = r + dr, cc = c + dc; while (inb(rr, cc)) { if (!add(rr * 8 + cc)) break; rr += dr; cc += dc; } }
+      }
+    }
+    return out;
+  }
+  function apply(s, m) {
+    const b = s.b.slice(), p = b[m.from], w = s.turn === "w";
+    b[m.to] = m.promo ? (w ? "Q" : "q") : p; b[m.from] = null;
+    if (m.flag === "ep") b[m.to + (w ? 8 : -8)] = null;
+    if (m.flag === "castle") { const rook = m.to > m.from ? m.from + 3 : m.from - 4, rto = m.to > m.from ? m.from + 1 : m.from - 1; b[rto] = b[rook]; b[rook] = null; }
+    const cs = { ...s.cs };
+    if (p === "K") cs.K = cs.Q = 0; if (p === "k") cs.k = cs.q = 0;
+    for (const [sq, k] of [[63, "K"], [56, "Q"], [7, "k"], [0, "q"]]) if (m.from === sq || m.to === sq) cs[k] = 0;
+    const pawn = p === "P" || p === "p";
+    return { b, turn: w ? "b" : "w", cs, ep: pawn && Math.abs(m.to - m.from) === 16 ? (m.from + m.to) / 2 : -1, half: pawn || m.cap ? 0 : s.half + 1 };
+  }
+  const kingSq = (s, w) => s.b.indexOf(w ? "K" : "k");
+  const inCheck = (s) => att(s.b, kingSq(s, s.turn === "w"), s.turn !== "w");
+  function legal(s) { const w = s.turn === "w"; return pseudo(s).filter((m) => { const n = apply(s, m); return !att(n.b, kingSq(n, w), !w); }); }
+  const VAL = { p: 100, n: 320, b: 330, r: 500, q: 900, k: 0 };
+  function evalW(s) {
+    let v = 0;
+    for (let i = 0; i < 64; i++) {
+      const p = s.b[i]; if (!p) continue;
+      const t = p.toLowerCase(), w = isW(p), r = i >> 3, c = i & 7;
+      let x = VAL[t];
+      const center = (3.5 - Math.abs(c - 3.5)) + (3.5 - Math.abs(r - 3.5));
+      if (t === "p") x += (w ? 6 - r : r - 1) * 8 + (c > 1 && c < 6 ? 4 : 0);
+      else if (t === "n" || t === "b") x += center * 5;
+      else if (t === "q") x += center * 2;
+      else if (t === "k") x += (w ? (r === 7 ? 10 : -10) : (r === 0 ? 10 : -10));
+      v += w ? x : -x;
+    }
+    return v;
+  }
+  function order(ms) { return ms.sort((a, b) => (b.cap ? VAL[b.cap.toLowerCase()] * 10 : 0) + (b.promo ? 800 : 0) - (a.cap ? VAL[a.cap.toLowerCase()] * 10 : 0) - (a.promo ? 800 : 0)); }
+  function nega(s, depth, alpha, beta) {
+    const ms = legal(s);
+    if (!ms.length) return inCheck(s) ? -100000 - depth : 0;
+    if (s.half >= 100) return 0;
+    if (!depth) return (s.turn === "w" ? 1 : -1) * evalW(s);
+    let best = -Infinity;
+    for (const m of order(ms)) { const v = -nega(apply(s, m), depth - 1, -beta, -alpha); if (v > best) best = v; if (v > alpha) alpha = v; if (alpha >= beta) break; }
+    return best;
+  }
+  const GL = { k: "♚", q: "♛", r: "♜", b: "♝", n: "♞", p: "♟" };
+  const g = document.createElement("div"); g.className = "grid8";
+  const sz = boardSize(); g.style.width = g.style.height = sz + "px";
+  $("board").appendChild(g);
+  const cells = [...Array(64)].map((_, i) => { const d = document.createElement("div"); d.onclick = () => tap(i); g.appendChild(d); return d; });
+  let moves = [], sel = -1, over = false, wait = false, last = [];
+  function draw() {
+    const targets = new Set(moves.filter((m) => m.from === sel).map((m) => m.to));
+    const chk = inCheck(S) ? kingSq(S, S.turn === "w") : -1;
+    cells.forEach((d, i) => {
+      const r = i >> 3, c = i & 7, p = S.b[i];
+      d.className = ((r + c) % 2 ? "dk" : "lt") + (i === sel ? " sel" : "") + (last.includes(i) ? " last" : "") + (targets.has(i) ? " dot" : "") + (i === chk ? " chk" : "");
+      d.innerHTML = p ? `<span class="pc ${isW(p) ? "w" : "b"}">${GL[p.toLowerCase()]}︎</span>` : "";
+    });
+  }
+  function noPieces() { return S.b.filter((p) => p && p.toLowerCase() !== "k").length === 0; }
+  function checkEnd() {
+    const ms = legal(S);
+    if (!ms.length) { over = true; draw(); const mate = inCheck(S); setTimeout(() => endGame(mate ? (S.turn === "w" ? "l" : "w") : "d", mate ? "מט!" : "פט"), 500); return true; }
+    if (S.half >= 100 || noPieces()) { over = true; draw(); setTimeout(() => endGame("d"), 500); return true; }
+    return false;
+  }
+  function userTurn() { moves = legal(S); sel = -1; draw(); if (checkEnd()) return; info(inCheck(S) ? "שח! תציל את המלך" : "תורך (לבן)"); }
+  function tap(i) {
+    if (over || wait) return;
+    const p = S.b[i];
+    if (p && isW(p) && moves.some((m) => m.from === i)) { sel = i; draw(); return; }
+    const m = moves.find((x) => x.from === sel && x.to === i);
+    if (!m) return;
+    haptic();
+    if (m.cap && m.cap.toLowerCase() === "q") talk("userHits", 1, "surprise"); else if (m.cap) talk("userHits", 0.3);
+    S = apply(S, m); last = [m.from, m.to]; sel = -1; moves = []; draw();
+    if (checkEnd()) return;
+    wait = true; info("ג'וניור חושב..."); setTimeout(ai, 60);
+  }
+  function ai() {
+    if (!alive(me)) return;
+    const ms = order(legal(S));
+    let best = ms[0];
+    if (Math.random() < [0.35, 0.05, 0][level]) best = pick(ms);
+    else {
+      let bv = -Infinity; const depth = [1, 2, 3][level];
+      for (const m of ms) { const v = -nega(apply(S, m), depth - 1, -Infinity, Infinity) + Math.random() * (level === 2 ? 2 : 12); if (v > bv) { bv = v; best = m; } }
+    }
+    if (best.cap && best.cap.toLowerCase() === "q") talk("aiHits", 1, "grin"); else if (best.cap) talk("aiHits", 0.35);
+    S = apply(S, best); last = [best.from, best.to]; wait = false;
+    if (inCheck(S) && legal(S).length) talk("check", 0.8, "grin");
+    userTurn();
+  }
+  userTurn();
+}
+
+// =====================================================================
+// BACKGAMMON
+// Daniel (white, +) moves 24 -> 1 and bears off to 0; Junior (dark, -) moves 1 -> 24, bears off to 25
+// =====================================================================
+function startBG() {
+  const me = session;
+  let S = { p: new Array(25).fill(0), barU: 0, barA: 0, offU: 0, offA: 0 };
+  S.p[24] = 2; S.p[13] = 5; S.p[8] = 3; S.p[6] = 5; S.p[1] = -2; S.p[12] = -5; S.p[17] = -3; S.p[19] = -5;
+  const clone = (s) => ({ p: s.p.slice(), barU: s.barU, barA: s.barA, offU: s.offU, offA: s.offA });
+  function singles(s, side, d) {
+    const out = [], p = s.p;
+    if (side === 1) {
+      if (s.barU > 0) { const to = 25 - d; if (p[to] >= -1) out.push({ from: 25, to, d }); return out; }
+      let home = true; for (let i = 7; i <= 24; i++) if (p[i] > 0) { home = false; break; }
+      for (let i = 1; i <= 24; i++) if (p[i] > 0) {
+        const to = i - d;
+        if (to >= 1) { if (p[to] >= -1) out.push({ from: i, to, d }); }
+        else if (home) { if (to === 0) out.push({ from: i, to: 0, d }); else { let higher = false; for (let j = i + 1; j <= 6; j++) if (p[j] > 0) higher = true; if (!higher) out.push({ from: i, to: 0, d }); } }
+      }
+    } else {
+      if (s.barA > 0) { const to = d; if (p[to] <= 1) out.push({ from: 0, to, d }); return out; }
+      let home = true; for (let i = 1; i <= 18; i++) if (p[i] < 0) { home = false; break; }
+      for (let i = 1; i <= 24; i++) if (p[i] < 0) {
+        const to = i + d;
+        if (to <= 24) { if (p[to] <= 1) out.push({ from: i, to, d }); }
+        else if (home) { if (to === 25) out.push({ from: i, to: 25, d }); else { let lower = false; for (let j = 19; j < i; j++) if (p[j] < 0) lower = true; if (!lower) out.push({ from: i, to: 25, d }); } }
+      }
+    }
+    return out;
+  }
+  function move1(s, m, side) {
+    const n = clone(s), p = n.p; let hit = false;
+    if (side === 1) {
+      if (m.from === 25) n.barU--; else p[m.from]--;
+      if (m.to === 0) n.offU++; else { if (p[m.to] === -1) { p[m.to] = 0; n.barA++; hit = true; } p[m.to]++; }
+    } else {
+      if (m.from === 0) n.barA--; else p[m.from]++;
+      if (m.to === 25) n.offA++; else { if (p[m.to] === 1) { p[m.to] = 0; n.barU++; hit = true; } p[m.to]--; }
+    }
+    n.hit = hit; return n;
+  }
+  function sequences(s, side, dice) {
+    const res = [], seen = new Set();
+    (function rec(st, rem, seq) {
+      let moved = false; const tried = new Set();
+      for (let k = 0; k < rem.length; k++) {
+        const d = rem[k]; if (tried.has(d)) continue; tried.add(d);
+        for (const m of singles(st, side, d)) {
+          moved = true; const n = move1(st, m, side);
+          rec(n, rem.slice(0, k).concat(rem.slice(k + 1)), seq.concat([{ ...m, hit: n.hit }]));
+        }
+      }
+      if (!moved) {
+        const key = seq.map((m) => `${m.from}>${m.to}/${m.d}`).join(",");
+        if (!seen.has(key)) { seen.add(key); res.push({ seq, st }); }
+      }
+    })(s, dice, []);
+    const max = Math.max(...res.map((r) => r.seq.length));
+    let f = res.filter((r) => r.seq.length === max);
+    if (max === 1 && dice.length === 2 && dice[0] !== dice[1]) { const hi = Math.max(...dice); if (f.some((r) => r.seq[0].d === hi)) f = f.filter((r) => r.seq[0].d === hi); }
+    return f;
+  }
+  function evalA(s) {   // from Junior's side
+    const p = s.p; let pipU = s.barU * 25, pipA = s.barA * 25, lowA = s.barA ? 0 : 25, highU = s.barU ? 25 : 0;
+    for (let i = 1; i <= 24; i++) { if (p[i] > 0) { pipU += p[i] * i; if (i > highU) highU = i; } else if (p[i] < 0) { pipA += -p[i] * (25 - i); if (i < lowA) lowA = i; } }
+    let sc = pipU - pipA + (s.offA - s.offU) * 2;
+    if (highU <= lowA) return sc;   // pure race
+    for (let i = 1; i <= 24; i++) {
+      if (p[i] === -1) {
+        let risk = 0;
+        for (let j = i + 1; j <= 25; j++) { const has = j === 25 ? s.barU > 0 : p[j] > 0; if (!has) continue; const dist = j - i; risk = Math.max(risk, dist <= 6 ? 1 : dist <= 12 ? 0.35 : 0); }
+        sc -= risk * (5 + i * 0.7);
+      } else if (p[i] <= -2) sc += i >= 19 ? 5 : i === 18 ? 4 : 2;
+      if (p[i] === 1) sc += 1;   // Daniel's blots are targets
+    }
+    let run = 0, best = 0; for (let i = 13; i <= 24; i++) { if (p[i] <= -2) { run++; best = Math.max(best, run); } else run = 0; }
+    sc += best * best * 1.5 + s.barU * 8;
+    return sc;
+  }
+  // ---- drawing ----
+  const el = $("board");
+  const W = Math.min(el.clientWidth - 6, Math.floor((el.clientHeight - 6) * 1.18)), H = Math.floor(W / 1.18);
+  const cv = document.createElement("canvas"), dpr = window.devicePixelRatio || 1;
+  cv.width = W * dpr; cv.height = H * dpr; cv.style.width = W + "px"; cv.style.height = H + "px";
+  el.appendChild(cv);
+  const x2d = cv.getContext("2d"); x2d.scale(dpr, dpr);
+  const CW = W / 14, TH = H * 0.42, RAD = Math.min(CW * 0.46, TH / 10.5);
+  const colOf = (pt) => pt >= 13 ? (pt <= 18 ? pt - 13 : pt - 19 + 7) : (pt >= 7 ? 12 - pt : 6 - pt + 7);
+  const topOf = (pt) => pt >= 13;
+  let dice = [], used = [], sel = null, seqs = [], phase = "roll", turnStart = null, aiBusy = false, over = false, lastAI = [];
+  function stackPos(pt, k, n) {
+    const top = topOf(pt), x = colOf(pt) * CW + CW / 2;
+    const step = n > 1 ? Math.min(2 * RAD, (TH - 2 * RAD) / (n - 1)) : 0;
+    const y = top ? 4 + RAD + k * step : H - 4 - RAD - k * step;
+    return [x, y];
+  }
+  function chip(x, y, side, ring) {
+    x2d.beginPath(); x2d.arc(x, y, RAD, 0, Math.PI * 2);
+    x2d.fillStyle = side === 1 ? "#fafafa" : "#3a2a1f"; x2d.fill();
+    x2d.lineWidth = ring ? 3.5 : 2; x2d.strokeStyle = ring ? "#f7d046" : "#1b1b1b"; x2d.stroke();
+    x2d.beginPath(); x2d.arc(x, y, RAD * 0.55, 0, Math.PI * 2); x2d.lineWidth = 1; x2d.strokeStyle = side === 1 ? "#cfcfcf" : "#5a4636"; x2d.stroke();
+  }
+  function targets() {
+    if (sel == null) return [];
+    const t = new Set();
+    for (const r of seqs) { if (!r.seq.length || r.seq[0].from !== sel) continue; t.add(r.seq[0].to); if (r.seq[1] && r.seq[1].from === r.seq[0].to) t.add(r.seq[1].to); }
+    return [...t];
+  }
+  function draw() {
+    x2d.clearRect(0, 0, W, H);
+    x2d.fillStyle = "#7a4e2d"; x2d.fillRect(0, 0, W, H);
+    x2d.fillStyle = "#f2e2c0"; x2d.fillRect(3, 3, CW * 6 - 3, H - 6); x2d.fillRect(CW * 7, 3, CW * 6, H - 6);
+    x2d.fillStyle = "#5c3a20"; x2d.fillRect(CW * 6, 0, CW, H); x2d.fillRect(CW * 13, 0, CW, H);
+    for (let pt = 1; pt <= 24; pt++) {
+      const c = colOf(pt), top = topOf(pt), x0 = c * CW;
+      x2d.beginPath();
+      if (top) { x2d.moveTo(x0 + 1, 3); x2d.lineTo(x0 + CW - 1, 3); x2d.lineTo(x0 + CW / 2, 3 + TH); }
+      else { x2d.moveTo(x0 + 1, H - 3); x2d.lineTo(x0 + CW - 1, H - 3); x2d.lineTo(x0 + CW / 2, H - 3 - TH); }
+      x2d.closePath(); x2d.fillStyle = pt % 2 ? "#a3392f" : "#2f5a46"; x2d.fill();
+    }
+    const tg = targets();
+    for (let pt = 1; pt <= 24; pt++) {
+      const n = Math.abs(S.p[pt]), side = Math.sign(S.p[pt]);
+      for (let k = 0; k < n; k++) { const [x, y] = stackPos(pt, k, n); chip(x, y, side, sel === pt && k === n - 1); }
+      if (tg.includes(pt) || lastAI.includes(pt)) {
+        const [x, y] = stackPos(pt, n, Math.max(n + 1, 1));
+        x2d.beginPath(); x2d.arc(x, y, RAD * 0.8, 0, Math.PI * 2);
+        x2d.fillStyle = tg.includes(pt) ? "rgba(247,208,70,.75)" : "rgba(255,255,255,.0)"; x2d.fill();
+        if (!tg.includes(pt)) { x2d.lineWidth = 2; x2d.strokeStyle = "rgba(40,140,60,.8)"; x2d.stroke(); }
+      }
+    }
+    const bx = CW * 6.5;
+    for (let k = 0; k < S.barU; k++) chip(bx, H / 2 + RAD * 1.3 + k * RAD * 1.2, 1, sel === 25 && k === S.barU - 1);
+    for (let k = 0; k < S.barA; k++) chip(bx, H / 2 - RAD * 1.3 - k * RAD * 1.2, -1);
+    const tx = CW * 13 + 3, tw = CW - 6, th = Math.min(7, (TH - 4) / 15);
+    for (let k = 0; k < S.offU; k++) { x2d.fillStyle = "#fafafa"; x2d.fillRect(tx, H - 6 - (k + 1) * th, tw, th - 1); }
+    for (let k = 0; k < S.offA; k++) { x2d.fillStyle = "#3a2a1f"; x2d.fillRect(tx, 6 + k * th, tw, th - 1); }
+    if (tg.includes(0)) { x2d.fillStyle = "rgba(247,208,70,.8)"; x2d.fillRect(tx - 2, H / 2 + 4, tw + 4, H / 2 - 10); }
+    if (dice.length) {
+      const ds = Math.min(CW * 1.25, 34), shown = dice.length === 4 ? [dice[0], dice[0]] : dice;
+      const cx = phase === "ai" ? CW * 3 : CW * 10, y = H / 2 - ds / 2;
+      shown.forEach((v, k) => {
+        const x = cx - ds - 4 + k * (ds + 8);
+        const usedUp = dice.length === 4 ? used.length >= (k + 1) * 2 : used.includes(k);
+        x2d.globalAlpha = usedUp ? 0.35 : 1;
+        x2d.fillStyle = phase === "ai" ? "#3a2a1f" : "#fff"; x2d.strokeStyle = "#1b1b1b"; x2d.lineWidth = 2;
+        x2d.beginPath(); if (x2d.roundRect) x2d.roundRect(x, y, ds, ds, 6); else x2d.rect(x, y, ds, ds); x2d.fill(); x2d.stroke();
+        x2d.fillStyle = phase === "ai" ? "#f7d046" : "#1b1b1b";
+        const pips = { 1: [[.5,.5]], 2: [[.25,.25],[.75,.75]], 3: [[.25,.25],[.5,.5],[.75,.75]], 4: [[.25,.25],[.75,.25],[.25,.75],[.75,.75]], 5: [[.25,.25],[.75,.25],[.5,.5],[.25,.75],[.75,.75]], 6: [[.25,.22],[.75,.22],[.25,.5],[.75,.5],[.25,.78],[.75,.78]] }[v];
+        for (const [px, py] of pips) { x2d.beginPath(); x2d.arc(x + px * ds, y + py * ds, ds * 0.09, 0, Math.PI * 2); x2d.fill(); }
+        x2d.globalAlpha = 1;
+      });
+      if (dice.length === 4) { x2d.fillStyle = phase === "ai" ? "#3a2a1f" : "#1b1b1b"; x2d.font = "bold 13px system-ui"; x2d.textAlign = "center"; x2d.fillText(`×${4 - used.length}`, cx, y + ds + 15); }
+    }
+  }
+  function ptFromXY(x, y) {
+    const c = Math.floor(x / CW), top = y < H / 2;
+    if (c === 6) return 25; if (c >= 13) return 0;
+    if (top) return c <= 5 ? 13 + c : 19 + (c - 7);
+    return c <= 5 ? 12 - c : 6 - (c - 7);
+  }
+  cv.addEventListener("click", (e) => {
+    if (over || phase !== "move") return;
+    const r = cv.getBoundingClientRect(), pt = ptFromXY(e.clientX - r.left, e.clientY - r.top);
+    const canFrom = (f) => seqs.some((q) => q.seq.length && q.seq[0].from === f);
+    if (sel != null && pt !== sel) {
+      const direct = seqs.filter((q) => q.seq.length && q.seq[0].from === sel && q.seq[0].to === pt);
+      if (direct.length) { play(direct[0].seq[0]); return; }
+      const two = seqs.find((q) => q.seq.length > 1 && q.seq[0].from === sel && q.seq[1].from === q.seq[0].to && q.seq[1].to === pt);
+      if (two) { const m2 = two.seq[1]; play(two.seq[0]); if (phase === "move") play(m2); return; }
+    }
+    if (canFrom(pt)) { sel = pt; haptic(); draw(); return; }
+    if (pt === 25 && S.barU) { sel = 25; draw(); }
+  });
+  function play(m) {
+    const before = seqs.filter((q) => q.seq.length && q.seq[0].from === m.from && q.seq[0].to === m.to && q.seq[0].d === m.d);
+    S = move1(S, m, 1);
+    if (S.hit) talk("userHits", 0.65, "surprise");
+    const di = dice.length === 4 ? used.length : dice.findIndex((v, k) => v === m.d && !used.includes(k));
+    used.push(di);
+    seqs = before.map((q) => ({ seq: q.seq.slice(1), st: q.st }));
+    sel = null; haptic();
+    if (S.offU === 15) { over = true; draw(); setTimeout(() => endGame("w", S.offA === 0 ? "מארס! 🔥" : ""), 400); return; }
+    if (!seqs.length || !seqs[0].seq.length) { phase = "wait"; draw(); setControls(); setTimeout(aiTurn, 650); return; }
+    draw(); setControls();
+  }
+  const roll = () => { const a = 1 + Math.floor(Math.random() * 6), b = 1 + Math.floor(Math.random() * 6); return a === b ? [a, a, a, a] : [a, b]; };
+  function userRoll() {
+    if (phase !== "roll" || over) return;
+    dice = roll(); used = []; lastAI = []; haptic("medium");
+    if (dice.length === 4) talk("userDouble", 0.6);
+    seqs = sequences(S, 1, dice); turnStart = { S: clone(S), seqs };
+    if (!seqs[0].seq.length) { phase = "wait"; info("אין לך מהלכים"); talk("noMoves", 0.7); draw(); setControls(); setTimeout(aiTurn, 1400); return; }
+    phase = "move"; info(S.barU ? "קודם להכניס מהבר" : "בחר כלי ואז לאן להזיז"); draw(); setControls();
+  }
+  function restartTurn() { if (phase !== "move" || !turnStart) return; S = clone(turnStart.S); seqs = turnStart.seqs; used = []; sel = null; draw(); }
+  async function aiTurn() {
+    if (!alive(me) || over) return;
+    phase = "ai"; sel = null; dice = roll(); used = []; info("ג'וניור זורק..."); setControls(); draw();
+    if (dice.length === 4) talk("aiDouble", 0.5, "grin");
+    await sleep(800); if (!alive(me)) return;
+    const all = sequences(S, -1, dice);
+    let best = all[0];
+    if (all[0].seq.length) {
+      if (level === 0 && Math.random() < 0.5) best = pick(all);
+      else { let bv = -Infinity; for (const r of all) { const v = evalA(r.st) + Math.random() * (level === 2 ? 0.5 : 4); if (v > bv) { bv = v; best = r; } } }
+    } else info("לג'וניור אין מהלכים");
+    lastAI = [];
+    let hit = false;
+    for (const m of best.seq) {
+      await sleep(520); if (!alive(me)) return;
+      S = move1(S, m, -1); if (S.hit) hit = true;
+      used.push(dice.length === 4 ? used.length : dice.findIndex((v, k) => v === m.d && !used.includes(k)));
+      if (m.to !== 25) lastAI.push(m.to);
+      draw();
+    }
+    if (hit) talk("aiHits", 0.75, "grin");
+    if (S.offA === 15) { over = true; setTimeout(() => endGame("l", S.offU === 0 ? "מארס... 😬" : ""), 400); return; }
+    await sleep(450); if (!alive(me)) return;
+    phase = "roll"; dice = []; used = []; info("תורך, זרוק קוביות"); draw(); setControls();
+  }
+  function setControls() {
+    $("controls").innerHTML = "";
+    const r = button("🎲 זרוק", userRoll); r.disabled = phase !== "roll";
+    const u = button("↩︎ מהתחלה", restartTurn, "sec"); u.disabled = phase !== "move";
+  }
+  info("תורך, זרוק קוביות"); draw(); setControls();
+}
+
+route();
+</script>
+</body>
+</html>

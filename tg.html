@@ -29,6 +29,13 @@
   #bubble { position:fixed; left:12px; right:12px; top:calc(env(safe-area-inset-top) + 8px); background:rgba(255,255,255,.94); border:3px solid var(--ink); border-radius:18px; padding:10px 14px; font-size:16px; line-height:1.45; max-height:22vh; overflow:auto; display:none; box-shadow:4px 4px 0 var(--ink); z-index:5; }
   #status { position:fixed; left:0; right:0; bottom:calc(env(safe-area-inset-bottom) + 112px); text-align:center; font-size:15px; font-weight:600; min-height:20px; }
   #bar { position:fixed; left:12px; right:12px; bottom:calc(env(safe-area-inset-bottom) + 14px); display:flex; gap:10px; align-items:center; }
+  #gamesbtn { position:fixed; top:calc(env(safe-area-inset-top) + 8px); left:12px; width:46px; height:46px; border-radius:50%; border:3px solid var(--ink); background:#fff; font-size:22px; z-index:4; box-shadow:3px 3px 0 var(--ink); }
+  #game { position:fixed; left:0; right:0; bottom:0; top:31vh; width:100%; border:0; border-top:3px solid var(--ink); background:#f4f3ef; display:none; z-index:6; }
+  body.gaming #game { display:block; }
+  body.gaming #bar, body.gaming #status, body.gaming #modechip, body.gaming #gamesbtn { display:none; }
+  body.gaming #wrap { top:calc(env(safe-area-inset-top)); bottom:auto; height:31vh; justify-content:flex-start; align-items:flex-start; padding-left:2vw; }
+  body.gaming #face { width:calc(31vh * 0.99); }
+  body.gaming #bubble { top:calc(env(safe-area-inset-top) + 10px); left:calc(31vh * 0.82); right:8px; font-size:14px; max-height:24vh; padding:8px 10px; }
   #mic { flex:0 0 78px; height:78px; border-radius:50%; border:4px solid var(--ink); background:#f7d046; font-size:32px; box-shadow:4px 4px 0 var(--ink); }
   #mic.rec { background:#e8463a; }
   #txt { flex:1; min-width:0; height:52px; border:3px solid var(--ink); border-radius:16px; padding:0 12px; font-size:16px; background:#fff; }
@@ -38,6 +45,8 @@
 <body>
 <div id="bubble"></div>
 <div id="modechip"></div>
+<button id="gamesbtn" aria-label="משחקים">🎲</button>
+<iframe id="game" title="משחק" allow="autoplay"></iframe>
 <div id="stage"><div id="wrap"><div id="face">
   <img id="f_e1" class="full frame on" src="media/face/e1.jpg" alt="">
   <img id="f_listen" class="full frame" src="media/face/listen.jpg" alt="">
@@ -79,8 +88,14 @@ const MODES = {
   sleep: { bg: "#97a3bf", label: "😴 שינה", frame: "sleep", noBlink: true },
   prayer: { bg: "#f3eedd", label: "🙏 תפילה", frame: "prayer" },
 };
-let mode = "normal", kippahOff = false, kippahTimer = 0;
-function base() { return kippahOff ? "kippah_off" : (MODES[mode] && MODES[mode].frame) || "e1"; }
+let mode = "normal", kippahOff = false, holding = null, holdTimer = 0, puffTimer = 0;
+function base() { return holding ? (holding === "joint" ? "smoke_j" : "smoke_c") : kippahOff ? "kippah_off" : (MODES[mode] && MODES[mode].frame) || "e1"; }
+function hold(what) {   // keeps smoking until told to stop (or it burns out after ~6 min)
+  holding = what; clearTimeout(holdTimer); clearInterval(puffTimer);
+  if (!what) { frame(base()); return; }
+  puffTimer = setInterval(() => { if (state === "idle" && holding) smoke(holding === "joint"); }, 9000);
+  holdTimer = setTimeout(() => hold(null), 6 * 60000);
+}
 function setMode(m) {
   if (!m || !MODES[m]) return;
   mode = m; const M = MODES[m];
@@ -206,10 +221,12 @@ async function sequence(steps) {   // [[frame, ms, fx?], ...]
   if (state === "react") { state = "idle"; frame(base()); }
 }
 async function react(anim) {
-  if (anim === "joint") await sequence([["roll", 1800], ["light_j", 1400], ["smoke_j", 3400, () => smoke(true)], ["grin", 1200]].filter((s) => s[0] !== "grin" || base() === "e1"));
-  else if (anim === "cigarette") await sequence([["light_c", 1400], ["smoke_c", 3200, () => smoke(false)]]);
-  else if (anim === "kippah_off") { kippahOff = true; frame(base()); clearTimeout(kippahTimer); kippahTimer = setTimeout(() => { kippahOff = false; if (state === "idle") frame(base()); }, 20000); }
-  else if (anim === "kippah_on") { kippahOff = false; clearTimeout(kippahTimer); frame(base()); }
+  if (anim && anim.startsWith("game")) { openGame(anim.slice(5)); return; }
+  if (anim === "joint") { hold(null); await sequence([["roll", 1800], ["light_j", 1400], ["smoke_j", 3400, () => smoke(true)]]); hold("joint"); frame(base()); }
+  else if (anim === "cigarette") { hold(null); await sequence([["light_c", 1400], ["smoke_c", 3200, () => smoke(false)]]); hold("cigarette"); frame(base()); }
+  else if (anim === "smoke_off") hold(null);
+  else if (anim === "kippah_off") { kippahOff = true; frame(base()); }
+  else if (anim === "kippah_on") { kippahOff = false; frame(base()); }
   else if (anim === "surprise") flash("surprise", 1500);
   else if (Math.random() < 0.3) flash("grin", 1200);
 }
@@ -258,8 +275,34 @@ async function fakeTalk(text) {  // no audio (muted): mouth flaps with a synthet
 
 // ---------- talk to Junior ----------
 let busy = false;
-// current mode on open
-if (tg && tg.initData) fetch(API, { method: "POST", headers: { "content-type": "application/json", "x-tg-init": tg.initData }, body: JSON.stringify({ ping: 1 }) }).then((r) => r.json()).then((j) => setMode(j.mode)).catch(() => {});
+// current mode on open, then keep in sync (mode may be changed from the Telegram chat)
+function syncMode() { if (tg && tg.initData && !busy) fetch(API, { method: "POST", headers: { "content-type": "application/json", "x-tg-init": tg.initData }, body: JSON.stringify({ ping: 1 }) }).then((r) => r.json()).then((j) => { if (j.mode && j.mode !== mode) setMode(j.mode); }).catch(() => {}); }
+syncMode(); setInterval(syncMode, 30000);
+document.addEventListener("visibilitychange", () => { if (!document.hidden) syncMode(); });
+
+// ---------- games (iframe talks to Junior through these) ----------
+function openGame(name) { document.body.classList.add("gaming"); bubble(""); $("game").src = "games.html?v=1" + (name ? `#${name}` : ""); }
+window.closeGame = () => { document.body.classList.remove("gaming"); $("game").src = "about:blank"; bubble(""); };
+$("gamesbtn").onclick = () => { unlockAudio(); openGame(""); };
+const sayCache = new Map();
+let sayBusy = false, sayHide = 0;
+window.juniorSay = async (text, opt = {}) => {
+  if (!text || busy || (sayBusy && !opt.force)) return;
+  sayBusy = true; clearTimeout(sayHide); bubble(text);
+  try {
+    if (opt.face && base() === "e1") frame(opt.face);
+    let audio = sayCache.get(text);
+    if (!audio && !muted && tg && tg.initData) {
+      const r = await fetch(API, { method: "POST", headers: { "content-type": "application/json", "x-tg-init": tg.initData }, body: JSON.stringify({ say: text }) });
+      audio = (await r.json().catch(() => ({}))).audio || "";
+      if (audio) sayCache.set(text, audio);
+    }
+    if (audio && !muted) await playReply(audio); else await fakeTalk(text);
+  } catch (e) {}
+  setState("idle"); sayBusy = false;
+  sayHide = setTimeout(() => { if (!sayBusy) bubble(""); }, 3500);
+};
+window.juniorFace = (name, ms) => flash(name, ms || 1500);
 async function call(payload) {
   if (!tg || !tg.initData) { bubble("צריך לפתוח את זה מתוך טלגרם (הכפתור בצ'אט עם ג'וניור)."); return; }
   busy = true; setState("thinking");
