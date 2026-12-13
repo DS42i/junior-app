@@ -6,138 +6,228 @@
 <title>ג'וניור</title>
 <script src="https://telegram.org/js/telegram-web-app.js"></script>
 <style>
-  :root { --bg:#eef0e8; --ink:#1b1b1b; --accent:#2f6f3a; }
+  :root { --bg:#f4f3ef; --ink:#1b1b1b; }
   * { box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
   html,body { margin:0; height:100%; background:var(--bg); color:var(--ink); font-family:-apple-system,system-ui,"Segoe UI",Arial,sans-serif; overflow:hidden; }
-  #stage { position:fixed; inset:0; display:flex; align-items:center; justify-content:center; }
-  #stage video { position:absolute; inset:0; width:100%; height:100%; object-fit:cover; opacity:0; transition:opacity .25s; }
-  #stage video.on { opacity:1; }
-  #bubble { position:fixed; left:12px; right:12px; top:calc(env(safe-area-inset-top) + 10px); background:rgba(255,255,255,.92); border:3px solid var(--ink); border-radius:18px; padding:10px 14px; font-size:16px; line-height:1.45; max-height:38vh; overflow:auto; display:none; box-shadow:4px 4px 0 var(--ink); }
-  #status { position:fixed; left:0; right:0; bottom:calc(env(safe-area-inset-bottom) + 132px); text-align:center; font-size:14px; font-weight:600; text-shadow:0 1px 0 #fff; }
+  #wrap { position:fixed; left:0; right:0; top:calc(env(safe-area-inset-top) + 8vh); display:flex; justify-content:center; }
+  #face { position:relative; width:min(96vw, 62vh); aspect-ratio:812/820; transform-origin:50% 90%; will-change:transform; }
+  #face img { position:absolute; display:block; user-select:none; -webkit-user-drag:none; pointer-events:none; }
+  .full { left:0; top:0; width:100%; height:100%; }
+  .frame { opacity:0; transition:opacity .12s; }
+  .frame.on { opacity:1; }
+  #mouth { left:35.71%; top:51.83%; width:27.09%; height:18.29%; }
+  #eyes { left:28.33%; top:32.93%; width:44.33%; height:18.29%; opacity:0; }
+  #fx { position:absolute; inset:0; pointer-events:none; overflow:visible; }
+  .puff { position:absolute; width:46px; height:46px; border-radius:50%; background:rgba(200,200,200,.75); filter:blur(3px); animation:puff 2.6s ease-out forwards; }
+  .puff.green { background:rgba(150,200,140,.75); }
+  @keyframes puff { from { transform:translate(0,0) scale(.4); opacity:.9; } to { transform:translate(-40px,-220px) scale(2.6); opacity:0; } }
+  #bubble { position:fixed; left:12px; right:12px; top:calc(env(safe-area-inset-top) + 8px); background:#fff; border:3px solid var(--ink); border-radius:18px; padding:10px 14px; font-size:16px; line-height:1.45; max-height:26vh; overflow:auto; display:none; box-shadow:4px 4px 0 var(--ink); z-index:5; }
+  #status { position:fixed; left:0; right:0; bottom:calc(env(safe-area-inset-bottom) + 112px); text-align:center; font-size:15px; font-weight:600; min-height:20px; }
   #bar { position:fixed; left:12px; right:12px; bottom:calc(env(safe-area-inset-bottom) + 14px); display:flex; gap:10px; align-items:center; }
-  #mic { flex:0 0 84px; height:84px; border-radius:50%; border:4px solid var(--ink); background:#f7d046; font-size:34px; box-shadow:4px 4px 0 var(--ink); }
-  #mic.rec { background:#e8463a; animation:pulse 1s infinite; }
-  @keyframes pulse { 50% { transform:scale(1.07); } }
-  #txt { flex:1; height:52px; border:3px solid var(--ink); border-radius:16px; padding:0 12px; font-size:16px; background:#fff; }
-  #send, #mute { flex:0 0 52px; height:52px; border-radius:14px; border:3px solid var(--ink); background:#fff; font-size:22px; }
+  #mic { flex:0 0 78px; height:78px; border-radius:50%; border:4px solid var(--ink); background:#f7d046; font-size:32px; box-shadow:4px 4px 0 var(--ink); }
+  #mic.rec { background:#e8463a; }
+  #txt { flex:1; min-width:0; height:52px; border:3px solid var(--ink); border-radius:16px; padding:0 12px; font-size:16px; background:#fff; }
+  #send, #mute { flex:0 0 50px; height:52px; border-radius:14px; border:3px solid var(--ink); background:#fff; font-size:20px; }
 </style>
 </head>
 <body>
-<div id="stage">
-  <video id="v_idle" src="media/idle.mp4" poster="media/poster.jpg" muted playsinline loop preload="auto" class="on"></video>
-  <video id="v_idle2" src="media/idle2.mp4" muted playsinline preload="auto"></video>
-  <video id="v_talk" src="media/talk.mp4" muted playsinline loop preload="auto"></video>
-</div>
 <div id="bubble"></div>
-<div id="status">לחץ על המיקרופון ודבר איתי</div>
+<div id="wrap"><div id="face">
+  <img id="f_e1" class="full frame on" src="media/face/e1.jpg" alt="">
+  <img id="f_listen" class="full frame" src="media/face/listen.jpg" alt="">
+  <img id="f_think" class="full frame" src="media/face/think.jpg" alt="">
+  <img id="f_grin" class="full frame" src="media/face/grin.jpg" alt="">
+  <img id="f_surprise" class="full frame" src="media/face/surprise.jpg" alt="">
+  <img id="mouth" src="media/face/mouth0.png" alt="" style="opacity:0">
+  <img id="eyes" src="media/face/eyes_closed.png" alt="">
+  <div id="fx"></div>
+</div></div>
+<div id="status"></div>
 <div id="bar">
   <button id="mic" aria-label="דבר">🎙️</button>
-  <input id="txt" placeholder="או תכתוב לי..." enterkeyhint="send">
+  <input id="txt" placeholder="תכתוב לי..." enterkeyhint="send">
   <button id="send" aria-label="שלח">➤</button>
   <button id="mute" aria-label="קול">🔊</button>
 </div>
 <script>
 const API = "https://glvdqdsxcwhynyljdjbm.supabase.co/functions/v1/junior?job=app";
 const tg = window.Telegram && Telegram.WebApp;
-if (tg) { tg.ready(); tg.expand(); try { tg.setHeaderColor("#eef0e8"); tg.setBackgroundColor("#eef0e8"); } catch (e) {} }
-
+if (tg) { tg.ready(); tg.expand(); try { tg.setHeaderColor("#f4f3ef"); tg.setBackgroundColor("#f4f3ef"); tg.disableVerticalSwipes && tg.disableVerticalSwipes(); } catch (e) {} }
 const $ = (id) => document.getElementById(id);
-const vids = { idle: $("v_idle"), idle2: $("v_idle2"), talk: $("v_talk") };
-let current = "idle", muted = localStorageGet("junior_muted") === "1", recorder = null, chunks = [], busy = false;
-const audio = new Audio();
+const face = $("face"), mouthEl = $("mouth"), eyesEl = $("eyes");
+const store = { get: (k) => { try { return localStorage.getItem(k); } catch (e) { return null; } }, set: (k, v) => { try { localStorage.setItem(k, v); } catch (e) {} } };
+
+// preload mouth shapes
+const MOUTHS = [0, 1, 2, 3, 4, 5].map((i) => { const im = new Image(); im.src = `media/face/mouth${i}.png`; return im.src; });
+
+let state = "idle";           // idle | listening | thinking | talking | react
+let level = 0;                // current audio level 0..1 (speech or mic)
+let muted = store.get("junior_muted") === "1";
 $("mute").textContent = muted ? "🔇" : "🔊";
 
-function localStorageGet(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }
-function localStorageSet(k, v) { try { localStorage.setItem(k, v); } catch (e) {} }
-
-function show(name) {
-  if (!vids[name]) name = "idle";
-  if (name === current) return;
-  const v = vids[name];
-  v.currentTime = 0;
-  v.play().catch(() => {});
-  v.classList.add("on");
-  vids[current].classList.remove("on");
-  const old = vids[current];
-  setTimeout(() => old.pause(), 300);
-  current = name;
+function frame(name) { document.querySelectorAll(".frame").forEach((f) => f.classList.toggle("on", f.id === `f_${name}`)); }
+function setState(s) {
+  state = s;
+  frame({ listening: "listen", thinking: "think" }[s] || "e1");
+  mouthEl.style.opacity = s === "talking" ? 1 : 0;
+  status({ listening: "מקשיב... לחץ שוב כשסיימת", thinking: "חושב... 🤔" }[s] || "");
 }
-// idle variety: every so often play the second idle clip once
-vids.idle2.addEventListener("ended", () => show("idle"));
-setInterval(() => { if (current === "idle" && !busy && Math.random() < 0.35) show("idle2"); }, 15000);
-
 function status(t) { $("status").textContent = t; }
 function bubble(t) { const b = $("bubble"); b.textContent = t; b.style.display = t ? "block" : "none"; }
 
-function silentWav() {  // 0.1s of silence, built in JS
-  const n = 800, buf = new ArrayBuffer(44 + n), d = new DataView(buf);
-  const w = (o, s) => [...s].forEach((c, i) => d.setUint8(o + i, c.charCodeAt(0)));
-  w(0, "RIFF"); d.setUint32(4, 36 + n, true); w(8, "WAVE"); w(12, "fmt "); d.setUint32(16, 16, true);
-  d.setUint16(20, 1, true); d.setUint16(22, 1, true); d.setUint32(24, 8000, true); d.setUint32(28, 8000, true);
-  d.setUint16(32, 1, true); d.setUint16(34, 8, true); w(36, "data"); d.setUint32(40, n, true);
-  for (let i = 0; i < n; i++) d.setUint8(44 + i, 128);
-  return URL.createObjectURL(new Blob([buf], { type: "audio/wav" }));
+// ---------- blinking ----------
+function blink(double) {
+  if (state === "thinking" || state === "listening") return;
+  eyesEl.style.opacity = 1;
+  setTimeout(() => { eyesEl.style.opacity = 0; if (double) setTimeout(() => blink(false), 160); }, 110);
 }
-function unlockMedia() {  // iOS: first tap must start media
-  Object.values(vids).forEach((v) => { v.muted = true; v.play().then(() => { if (v !== vids[current]) v.pause(); }).catch(() => {}); });
-  audio.src = silentWav();
-  audio.play().catch(() => {});
-}
-document.addEventListener("touchstart", unlockMedia, { once: true });
-document.addEventListener("click", unlockMedia, { once: true });
+(function blinkLoop() { setTimeout(() => { blink(Math.random() < 0.2); blinkLoop(); }, 2200 + Math.random() * 3800); })();
 
+// ---------- audio ----------
+let ctx = null, analyser = null, freq = null, timeBuf = null, src = null, micSrc = null;
+function audioCtx() {
+  if (!ctx) {
+    ctx = new (window.AudioContext || window.webkitAudioContext)();
+    analyser = ctx.createAnalyser(); analyser.fftSize = 1024; analyser.smoothingTimeConstant = 0.35;
+    freq = new Uint8Array(analyser.frequencyBinCount); timeBuf = new Uint8Array(analyser.fftSize);
+  }
+  if (ctx.state === "suspended") ctx.resume();
+  return ctx;
+}
+document.addEventListener("touchstart", audioCtx, { once: true });
+document.addEventListener("click", audioCtx, { once: true });
+
+function readLevels() {
+  if (!analyser) return { rms: 0, ratio: 1 };
+  analyser.getByteTimeDomainData(timeBuf);
+  let s = 0; for (let i = 0; i < timeBuf.length; i++) { const v = (timeBuf[i] - 128) / 128; s += v * v; }
+  const rms = Math.sqrt(s / timeBuf.length);
+  analyser.getByteFrequencyData(freq);
+  const hz = ctx.sampleRate / analyser.fftSize;
+  let low = 0, high = 0;
+  for (let i = Math.floor(150 / hz); i < 1000 / hz; i++) low += freq[i];
+  for (let i = Math.floor(2000 / hz); i < 5000 / hz; i++) high += freq[i];
+  return { rms, ratio: (low + 1) / (high + 1) };
+}
+
+// viseme picker with hold time to avoid jitter
+let curMouth = 0, lastSwitch = 0, peak = 0.15, silentSince = 0;
+function pickMouth(rms, ratio, now) {
+  peak = Math.max(peak * 0.995, rms, 0.08);
+  const n = rms / peak;
+  let m;
+  if (n < 0.12) { if (!silentSince) silentSince = now; m = now - silentSince > 220 ? 0 : 5; }
+  else { silentSince = 0; m = n < 0.35 ? 1 : n < 0.62 ? (ratio > 6 ? 4 : 2) : (ratio > 9 ? 4 : 3); }
+  if (m !== curMouth && now - lastSwitch > 65) { curMouth = m; lastSwitch = now; mouthEl.src = MOUTHS[m]; }
+}
+
+// ---------- main animation loop ----------
+let t0 = performance.now();
+function loop(now) {
+  const t = (now - t0) / 1000;
+  let { rms, ratio } = (state === "talking" || state === "listening") ? readLevels() : { rms: 0, ratio: 1 };
+  level += (rms - level) * 0.35;
+  if (state === "talking") pickMouth(rms, ratio, now);
+  const breathe = 1 + Math.sin(t * 1.6) * 0.006;
+  let dy = 0, rot = Math.sin(t * 0.7) * 0.6;
+  if (state === "talking") { dy = -level * 40; rot += Math.sin(t * 5.3) * level * 6; }
+  if (state === "listening") { dy = level * 50 * Math.abs(Math.sin(t * 4)); rot = -2 + Math.sin(t * 1.2) * 0.8; }
+  if (state === "thinking") { rot = Math.sin(t * 0.9) * 1.5; }
+  face.style.transform = `translateY(${dy.toFixed(1)}px) rotate(${rot.toFixed(2)}deg) scale(${breathe.toFixed(4)})`;
+  requestAnimationFrame(loop);
+}
+requestAnimationFrame(loop);
+
+// ---------- effects for action tags ----------
+function smoke(green) {
+  const fx = $("fx");
+  for (let i = 0; i < 7; i++) setTimeout(() => {
+    const p = document.createElement("div"); p.className = `puff${green ? " green" : ""}`;
+    p.style.left = `${58 + Math.random() * 8}%`; p.style.top = `${60 + Math.random() * 4}%`;
+    fx.appendChild(p); setTimeout(() => p.remove(), 2700);
+  }, i * 260);
+}
+function react(anim) {
+  if (anim === "joint") { smoke(true); flash("grin", 3500); }
+  else if (anim === "cigarette") { smoke(false); flash("grin", 2500); }
+  else if (anim === "surprise") flash("surprise", 1500);
+  else if (Math.random() < 0.3) flash("grin", 1200);
+}
+function flash(name, ms) { if (state !== "idle") return; frame(name); setTimeout(() => { if (state === "idle") frame("e1"); }, ms); }
+
+// ---------- play reply ----------
+async function playReply(b64) {
+  const c = audioCtx();
+  const bin = Uint8Array.from(atob(b64), (ch) => ch.charCodeAt(0));
+  const buf = await c.decodeAudioData(bin.buffer);
+  if (src) try { src.stop(); } catch (e) {}
+  src = c.createBufferSource(); src.buffer = buf;
+  src.connect(analyser); analyser.connect(c.destination);
+  return new Promise((res) => {
+    src.onended = () => { try { analyser.disconnect(c.destination); } catch (e) {} res(); };
+    setState("talking"); src.start();
+  });
+}
+async function fakeTalk(text) {  // no audio (muted): mouth flaps with a synthetic level
+  setState("talking");
+  const end = performance.now() + Math.min(7000, 1200 + text.length * 55);
+  await new Promise((res) => {
+    const id = setInterval(() => {
+      const now = performance.now();
+      if (now > end) { clearInterval(id); return res(); }
+      const n = Math.abs(Math.sin(now / 90)) * (0.5 + Math.random() * 0.5);
+      pickMouth(n * 0.3, 3, now);
+    }, 60);
+  });
+}
+
+// ---------- talk to Junior ----------
+let busy = false;
 async function call(payload) {
   if (!tg || !tg.initData) { bubble("צריך לפתוח את זה מתוך טלגרם (הכפתור בצ'אט עם ג'וניור)."); return; }
-  busy = true; status("חושב... 🤔"); show("idle");
+  busy = true; setState("thinking");
   try {
     const r = await fetch(API, { method: "POST", headers: { "content-type": "application/json", "x-tg-init": tg.initData }, body: JSON.stringify({ ...payload, voice: !muted }) });
     const j = await r.json().catch(() => ({}));
     if (!r.ok) throw new Error(j.text || `שגיאה ${r.status}`);
-    if (j.heard) status(`"${j.heard}"`);
     bubble(j.text || "");
-    if (j.audio && !muted) {
-      audio.src = `data:audio/mpeg;base64,${j.audio}`;
-      show("talk");
-      audio.onended = () => { show("idle"); status(""); busy = false; };
-      await audio.play().catch(() => { show("idle"); busy = false; });
-    } else {
-      show("talk"); setTimeout(() => { show("idle"); busy = false; }, Math.min(6000, 1500 + (j.text || "").length * 40));
-      status("");
-    }
+    if (j.heard) status(`"${j.heard}"`);
+    if (j.audio && !muted) await playReply(j.audio); else await fakeTalk(j.text || "");
+    setState("idle"); react(j.anim);
     if (tg.HapticFeedback) tg.HapticFeedback.notificationOccurred("success");
-  } catch (e) {
-    bubble(`משהו נתקע: ${e.message}`); status(""); show("idle"); busy = false;
-  }
+  } catch (e) { bubble(`משהו נתקע: ${e.message}`); setState("idle"); }
+  busy = false;
 }
-
-$("send").onclick = () => { const t = $("txt").value.trim(); if (!t || busy) return; $("txt").value = ""; $("txt").blur(); call({ text: t }); };
+$("send").onclick = () => { const t = $("txt").value.trim(); if (!t || busy) return; audioCtx(); $("txt").value = ""; $("txt").blur(); call({ text: t }); };
 $("txt").addEventListener("keydown", (e) => { if (e.key === "Enter") $("send").onclick(); });
-$("mute").onclick = () => { muted = !muted; localStorageSet("junior_muted", muted ? "1" : "0"); $("mute").textContent = muted ? "🔇" : "🔊"; if (muted) audio.pause(); };
+$("mute").onclick = () => { muted = !muted; store.set("junior_muted", muted ? "1" : "0"); $("mute").textContent = muted ? "🔇" : "🔊"; if (muted && src) try { src.stop(); } catch (e) {} };
 
+let recorder = null, chunks = [];
 $("mic").onclick = async () => {
-  if (busy && !recorder) return;
+  audioCtx();
   if (recorder && recorder.state === "recording") { recorder.stop(); return; }
+  if (busy) return;
   try {
     const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+    micSrc = ctx.createMediaStreamSource(stream); micSrc.connect(analyser);  // to nod along while you talk (not routed to speakers)
     const type = ["audio/mp4", "audio/webm;codecs=opus", "audio/webm", "audio/ogg"].find((t) => window.MediaRecorder && MediaRecorder.isTypeSupported(t)) || "";
     recorder = new MediaRecorder(stream, type ? { mimeType: type } : undefined);
     chunks = [];
     recorder.ondataavailable = (e) => e.data.size && chunks.push(e.data);
     recorder.onstop = async () => {
       stream.getTracks().forEach((t) => t.stop());
+      try { micSrc.disconnect(); } catch (e) {}
       $("mic").classList.remove("rec");
       const blob = new Blob(chunks, { type: recorder.mimeType || type || "audio/mp4" });
       recorder = null;
-      if (blob.size < 2000) { status("לא שמעתי, נסה שוב"); return; }
+      if (blob.size < 2000) { setState("idle"); status("לא שמעתי, נסה שוב"); return; }
       const b64 = await new Promise((res) => { const fr = new FileReader(); fr.onload = () => res(String(fr.result).split(",")[1]); fr.readAsDataURL(blob); });
       call({ audio: b64, mime: blob.type });
     };
     recorder.start();
-    $("mic").classList.add("rec"); status("מקשיב... לחץ שוב כשסיימת"); bubble("");
+    $("mic").classList.add("rec"); bubble(""); setState("listening");
     if (tg && tg.HapticFeedback) tg.HapticFeedback.impactOccurred("medium");
-  } catch (e) {
-    status("אין גישה למיקרופון. תכתוב לי במקום 👇");
-  }
+  } catch (e) { status("אין גישה למיקרופון. תכתוב לי במקום 👇"); setState("idle"); }
 };
 </script>
 </body>
