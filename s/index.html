@@ -5,19 +5,43 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>ג'וניור לשעון ולרכב</title>
 <style>
-  body { margin:0; background:#f4f3ef; color:#1b1b1b; font-family:-apple-system,system-ui,Arial,sans-serif; padding:20px 16px 40px; line-height:1.5; }
-  h1 { font-size:24px; margin:0 0 4px; }
-  p { margin:6px 0 14px; color:#444; }
-  a.btn { display:block; text-decoration:none; color:#1b1b1b; background:#f7d046; border:3px solid #1b1b1b; border-radius:16px; padding:14px 16px; margin:12px 0; font-size:18px; font-weight:800; box-shadow:4px 4px 0 #1b1b1b; }
-  a.btn small { display:block; font-weight:500; font-size:14px; color:#333; }
-  a.sec { background:#fff; }
+  body { margin:0; background:#f4f3ef; color:#1b1b1b; font-family:-apple-system,system-ui,Arial,sans-serif; padding:18px 16px 50px; line-height:1.55; }
+  h1 { font-size:24px; margin:0 0 6px; } h2 { font-size:19px; margin:26px 0 6px; }
+  ol { padding-right:20px; margin:6px 0; } li { margin:6px 0; }
+  .copy { display:flex; gap:8px; align-items:center; background:#fff; border:2px solid #1b1b1b; border-radius:12px; padding:8px 10px; margin:6px 0; direction:ltr; }
+  .copy code { flex:1; font-size:14px; word-break:break-all; }
+  .copy button { border:2px solid #1b1b1b; border-radius:10px; background:#f7d046; font-weight:800; padding:6px 10px; font-size:14px; }
+  .note { background:#fff8d6; border:2px solid #1b1b1b; border-radius:12px; padding:8px 12px; margin:10px 0; }
 </style>
 </head>
 <body>
 <h1>ג'וניור לשעון ולרכב</h1>
-<p>לפני שמתחילים: תכתוב לג'וניור בטלגרם <b>קוד לשעון</b> ותעתיק את הקוד שהוא שולח. האייפון יבקש אותו פעם אחת בכל קיצור.</p>
-<a class="btn" href="junior.shortcut">🎙️ ג'וניור<small>מדברים איתו מהשעון, מהאייפון וברכב (גם "היי סירי, ג'וניור")</small></a>
-<a class="btn sec" href="driving-on.shortcut">🚗 ג'וניור נהיגה<small>מצב נהיגה. רץ לבד כשמתחברים ל-CarPlay</small></a>
-<a class="btn sec" href="driving-off.shortcut">🏁 ג'וניור סיום נהיגה<small>חזרה למצב רגיל כשמתנתקים</small></a>
+<div class="note">קודם כול: תכתוב לג'וניור בטלגרם <b>קוד לשעון</b>. הוא ישלח לך קוד שמתחיל ב-jr_. תעתיק אותו.</div>
+
+<p>מה להעתיק (לחיצה על "העתק"):</p>
+<div class="copy"><code id="u">https://glvdqdsxcwhynyljdjbm.supabase.co/functions/v1/junior</code><button onclick="cp('u',this)">העתק</button></div>
+<div class="copy"><code id="h">x-junior-token</code><button onclick="cp('h',this)">העתק</button></div>
+
+<h2>1. קיצור "ג'וניור" (שעון + אייפון + רכב)</h2>
+<ol>
+  <li>אפליקציית <b>קיצורים</b> ← <b>+</b> למעלה ← שם: <b>ג'וניור</b>.</li>
+  <li>הוסף פעולה <b>הכתבת טקסט</b>. שפה: עברית, הפסקת האזנה: <b>אחרי הפסקה</b>.</li>
+  <li>הוסף פעולה <b>קבל תוכן של כתובת URL</b>. הדבק את הכתובת. לחץ על החץ ← שיטה: <b>POST</b>.
+    <br>כותרות ← הוסף: מפתח <b>x-junior-token</b>, ערך: הקוד מטלגרם.
+    <br>גוף הבקשה: <b>JSON</b> ← הוסף שדה טקסט: מפתח <b>text</b>, ערך: <b>טקסט מוכתב</b> (בוחרים מהמשתנים).</li>
+  <li>הוסף פעולה <b>הקרא טקסט</b> (ייבחר אוטומטית "תוכן של כתובת URL").</li>
+  <li>בהגדרות הקיצור (ⓘ למטה): הפעל <b>הצג ב-Apple Watch</b>.</li>
+</ol>
+
+<h2>2. מצב נהיגה אוטומטי (CarPlay)</h2>
+<ol>
+  <li>קיצורים ← <b>אוטומציה</b> ← <b>+</b> ← <b>CarPlay</b> ← <b>מתחבר</b> ← <b>הפעל מיד</b> (וכבה "הודע כשמופעל").</li>
+  <li>פעולה: <b>קבל תוכן של כתובת URL</b> ← אותה כתובת, POST, אותה כותרת עם הקוד. JSON: מפתח <b>mode</b>, ערך <b>driving</b>.</li>
+  <li>פעולה: <b>הקרא טקסט</b>.</li>
+  <li>אוטומציה שנייה: CarPlay ← <b>מתנתק</b> ← הפעל מיד ← אותה פעולה עם הערך <b>normal</b> (בלי הקראה).</li>
+</ol>
+<script>
+function cp(id, b) { const t = document.getElementById(id).textContent; (navigator.clipboard ? navigator.clipboard.writeText(t) : Promise.reject()).then(() => { b.textContent = "הועתק ✓"; }).catch(() => { const r = document.createRange(); r.selectNode(document.getElementById(id)); getSelection().removeAllRanges(); getSelection().addRange(r); b.textContent = "סמן והעתק"; }); }
+</script>
 </body>
 </html>
