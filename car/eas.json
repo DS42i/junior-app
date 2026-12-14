@@ -1,10 +1,16 @@
 {
-  "cli": { "version": ">= 16.0.0", "appVersionSource": "local" },
+  "cli": {
+    "version": ">= 16.0.0",
+    "appVersionSource": "local"
+  },
   "build": {
     "preview": {
       "distribution": "internal",
       "channel": "preview",
-      "ios": { "resourceClass": "default" }
+      "ios": {
+        "resourceClass": "default",
+        "credentialsSource": "local"
+      }
     }
   }
 }

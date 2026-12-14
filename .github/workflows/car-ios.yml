@@ -74,7 +74,18 @@ jobs:
           ls -la app-intents
       - run: npx eas-cli@latest whoami
       - run: npx eas-cli@latest init --non-interactive --force
-      - run: npx eas-cli@latest device:list --non-interactive || true
+      - name: Signing credentials (App Store Connect API)
+        run: |
+          pip install --quiet pyjwt cryptography
+          python3 scripts/asc_creds.py
+        env:
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          ASC_KEY_PATH: /tmp/asc.p8
+          BUNDLE_ID: com.sharabilabs.juniorcar
+          OUT_DIR: /tmp/creds
       - name: Build (ad-hoc)
-        run: npx eas-cli@latest build -p ios --profile preview --non-interactive --no-wait --refresh-ad-hoc-provisioning-profile --json | tee /tmp/eas.json
+        run: |
+          set -o pipefail
+          npx eas-cli@latest build -p ios --profile preview --non-interactive --no-wait --json | tee /tmp/eas.json
       - run: cat /tmp/eas.json
