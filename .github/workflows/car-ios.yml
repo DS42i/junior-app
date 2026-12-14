@@ -1,0 +1,64 @@
+name: car-ios
+on:
+  push:
+    paths: ["car/**", ".github/workflows/car-ios.yml"]
+  workflow_dispatch:
+    inputs:
+      eas:
+        description: "Run EAS ad-hoc build after compile check"
+        type: boolean
+        default: false
+
+concurrency: { group: car-ios, cancel-in-progress: true }
+
+jobs:
+  compile:
+    runs-on: macos-26
+    timeout-minutes: 60
+    defaults: { run: { working-directory: car } }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - run: npm ci --no-audit --no-fund
+      - run: npx tsc --noEmit
+      - run: xcodebuild -version
+      - run: npx expo prebuild -p ios --clean
+        env: { CI: "1", EXPO_OFFLINE: "1" }
+      - name: Compile for simulator (no signing)
+        run: |
+          set -o pipefail
+          xcodebuild -workspace ios/app.xcworkspace -scheme app -configuration Debug \
+            -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' \
+            CODE_SIGNING_ALLOWED=NO build 2>&1 | tee /tmp/build.log | grep -E "error:|warning: .*JuniorCar|BUILD (SUCCEEDED|FAILED)" | head -200
+      - name: Errors summary
+        if: failure()
+        run: grep -E "error:" /tmp/build.log | sort -u | head -80
+
+  eas:
+    needs: compile
+    if: ${{ github.event_name == 'workflow_dispatch' && inputs.eas }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    defaults: { run: { working-directory: car } }
+    env:
+      EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
+      EXPO_ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+      EXPO_ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+      EXPO_APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+      EXPO_APPLE_TEAM_TYPE: INDIVIDUAL
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - run: npm ci --no-audit --no-fund
+      - name: ASC key file
+        run: |
+          printf '%s' "${{ secrets.ASC_KEY_P8 }}" > /tmp/asc.p8
+          echo "EXPO_ASC_API_KEY_PATH=/tmp/asc.p8" >> $GITHUB_ENV
+      - run: npx eas-cli@latest whoami
+      - run: npx eas-cli@latest init --non-interactive --force
+      - run: npx eas-cli@latest device:list --non-interactive || true
+      - name: Build (ad-hoc)
+        run: npx eas-cli@latest build -p ios --profile preview --non-interactive --no-wait --refresh-ad-hoc-provisioning-profile --json | tee /tmp/eas.json
+      - run: cat /tmp/eas.json

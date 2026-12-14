@@ -1,0 +1,25 @@
+{
+  "name": "car",
+  "version": "1.0.0",
+  "main": "index.ts",
+  "dependencies": {
+    "expo": "~58.1.3",
+    "expo-app-intents": "~0.5.22",
+    "expo-build-properties": "~58.0.12",
+    "expo-status-bar": "~58.0.6",
+    "expo-updates": "~58.0.23",
+    "react": "19.3.0",
+    "react-native": "0.88.2"
+  },
+  "devDependencies": {
+    "@types/react": "~19.3.0",
+    "typescript": "~6.0.3"
+  },
+  "scripts": {
+    "start": "expo start",
+    "android": "expo start --android",
+    "ios": "expo start --ios",
+    "web": "expo start --web"
+  },
+  "private": true
+}
