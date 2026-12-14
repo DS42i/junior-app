@@ -1,0 +1,32 @@
+name: build-shortcuts
+on:
+  push:
+    paths: ["shortcuts/make_shortcuts.py", ".github/workflows/shortcuts.yml"]
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  sign:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build
+        working-directory: shortcuts
+        run: python3 make_shortcuts.py
+      - name: Sign (anyone can import)
+        working-directory: shortcuts
+        run: |
+          for n in junior driving-on driving-off; do
+            shortcuts sign --mode anyone --input "$n.shortcut" --output "$n-signed.shortcut"
+            ls -la "$n-signed.shortcut"
+          done
+      - name: Publish signed files
+        run: |
+          mkdir -p s
+          for n in junior driving-on driving-off; do mv "shortcuts/$n-signed.shortcut" "s/$n.shortcut"; done
+          rm -f shortcuts/*.shortcut
+          git config user.name "junior-bot"
+          git config user.email "junior-bot@users.noreply.github.com"
+          git add s
+          git commit -m "Signed shortcuts" || echo "nothing to commit"
+          git push
