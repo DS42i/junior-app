@@ -13,7 +13,7 @@ concurrency: { group: car-ios, cancel-in-progress: true }
 
 jobs:
   compile:
-    runs-on: macos-26
+    runs-on: macos-latest
     timeout-minutes: 60
     defaults: { run: { working-directory: car } }
     steps:
@@ -22,7 +22,17 @@ jobs:
         with: { node-version: 22 }
       - run: npm ci --no-audit --no-fund
       - run: npx tsc --noEmit
-      - run: xcodebuild -version
+      - name: Voice clips
+        run: |
+          for k in coolant_warn coolant_crit mil_on dtc_new misfire charge_low charge_crit overvolt obd_lost test start; do
+            curl -fsS "https://glvdqdsxcwhynyljdjbm.supabase.co/functions/v1/junior?job=clip&k=$k" -o "app-intents/jc_$k.mp3" || echo "missing $k"
+          done
+          ls -la app-intents
+      - name: Newest Xcode
+        run: |
+          ls -d /Applications/Xcode*.app
+          sudo xcode-select -s "$(ls -d /Applications/Xcode_*.app | sort -V | tail -1)"
+          xcodebuild -version
       - run: npx expo prebuild -p ios --clean
         env: { CI: "1", EXPO_OFFLINE: "1" }
       - name: Compile for simulator (no signing)
@@ -56,6 +66,12 @@ jobs:
         run: |
           printf '%s' "${{ secrets.ASC_KEY_P8 }}" > /tmp/asc.p8
           echo "EXPO_ASC_API_KEY_PATH=/tmp/asc.p8" >> $GITHUB_ENV
+      - name: Voice clips
+        run: |
+          for k in coolant_warn coolant_crit mil_on dtc_new misfire charge_low charge_crit overvolt obd_lost test start; do
+            curl -fsS "https://glvdqdsxcwhynyljdjbm.supabase.co/functions/v1/junior?job=clip&k=$k" -o "app-intents/jc_$k.mp3" || echo "missing $k"
+          done
+          ls -la app-intents
       - run: npx eas-cli@latest whoami
       - run: npx eas-cli@latest init --non-interactive --force
       - run: npx eas-cli@latest device:list --non-interactive || true
