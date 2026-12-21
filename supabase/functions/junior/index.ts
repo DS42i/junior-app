@@ -393,7 +393,7 @@ const gSay = (t: string) => `<Say voice="${xmlEsc(env("TTS_VOICE", "Google.he-IL
 const voiceOf = (audio: string | null, text: string) => audio ? `<Play>${xmlEsc(audio)}</Play>` : gSay(text);
 // Two-way call: listen in Hebrew; Twilio posts the transcript to ?job=twilio_talk&k=<session key>
 const talkGather = (key: string, prompt = "") =>
-  `<Gather input="speech" language="he-IL" speechTimeout="auto" timeout="7" actionOnEmptyResult="true" action="${xmlEsc(`${fnUrl()}?job=twilio_talk&k=${key}`)}" method="POST">${prompt}</Gather>`;
+  `<Gather input="speech" language="iw-IL" speechTimeout="auto" timeout="7" actionOnEmptyResult="true" action="${xmlEsc(`${fnUrl()}?job=twilio_talk&k=${key}`)}" method="POST">${prompt}</Gather>`;
 async function newTalkKey(): Promise<string> {
   const key = Array.from(crypto.getRandomValues(new Uint8Array(12)), (x) => x.toString(16).padStart(2, "0")).join("");
   await setState(`talk_${key}`, JSON.stringify({ exp: Date.now() + 20 * 60_000, turns: 0 }));
