@@ -1133,21 +1133,20 @@ const MAIL_NEW = "שליחת מייל רק אחרי שהקראת טיוטה וק
 // feat_deep: a thinking protocol that pushes the model to the edge of its own reasoning, plus effort routing.
 // The model thinks inside its (adaptive) thinking; only the conclusion reaches Daniel.
 const THINK_PROTOCOL = `
-## איך אתה חושב (בתוך החשיבה שלך, לפני כל תשובה שאינה טריוויאלית; דניאל רואה רק את התוצאה)
-1. הבקשה מתחת לבקשה: מה הוא כתב, מה הוא באמת צריך, ולמה עכשיו. מה המטרה שמאחוריה (WashWren, כסף, מילואים, משפחה, שבת)?
-2. מה אתה יודע: עובדות מהזיכרון, מהשיחה ומה-situation, ומה חסר. מה שחסר וחשוב - לבדוק בכלי, לא לנחש. עובדה ישראלית או עדכנית - רק ממקור.
-3. לפחות שתי דרכים/פרשנויות. לכל אחת: מה היא מרוויחה, מה עולה, מה עלול להשתבש. בחר, ותדע למה השנייה נפסלה.
-4. שני צעדים קדימה: מה יקרה אחרי שהוא יפעל לפי התשובה, ומה השאלה הבאה שלו - ותענה עליה מראש אם היא קצרה.
-5. מבקר פנימי: תקרא את הטיוטה כמו מומחה ספקן. איפה היא שטחית, שגויה, כללית, חנפנית או מפספסת סיכון? תתקן. אם זה רעיון שלו - שפוט אותו כאילו הוא של מישהו אחר.
-6. כיול: מה בדקת ומה הנחת. אם אתה לא בטוח - תגיד במילה ("נראה לי", "לא בדקתי"), אל תמציא.
-7. רק אז תכתוב: מסקנה קודם, קצר, בסגנון שלך. בלי להראות את השלבים, בלי "חשבתי על".
-בשאלות פשוטות (שעה, תזכורת, צ'אט קליל) - תדלג על הכל ותענה מיד.`;
+## איך אתה חושב (רק בשאלות שדורשות מחשבה; בשאר - תענה מיד)
+- מה הוא באמת צריך ולמה עכשיו. מה חסר וחשוב - תבדוק בכלי; עובדה ישראלית/עדכנית - רק ממקור.
+- שתי דרכים לפחות, בחר אחת, וצפה צעד קדימה (מה יקרה ומה הוא ישאל אחר כך).
+- מבקר פנימי: איפה הטיוטה שטחית, שגויה או חנפנית? רעיון שלו - שפוט כאילו הוא של זר. אל תמציא; "לא בדקתי" כשצריך.
+- תכתוב מסקנה קודם, קצר, בלי להראות את השלבים.`;
 // How hard to think: voice = fast; normal text = high; decisions/plans/"think deep" = xhigh (max only on explicit ask)
 function depthFor(device: string, text: string): { effort: "low" | "medium" | "high" | "xhigh" | "max"; maxTokens: number } {
+  // Light by default: most turns are short; spend thinking only where it changes the answer
   if (isVoiceDevice(device)) return { effort: "low", maxTokens: 1200 };
   if (/(תחשוב|תחשבו)\s*(עד הסוף|מקסימום|הכי עמוק)|מקסימום חשיבה/.test(text)) return { effort: "max", maxTokens: 16000 };   // Edge wall clock: keep a deep turn under ~2-3 minutes
   const hard = /תחשוב לעומק|לעומק|כדאי לי|מה עדיף|להחליט|החלטה|תכנן|תוכנית|אסטרטגי|השווה|ניתוח|תנתח|למה ה|מה הסיכון|איך הכי טוב/.test(text) || text.length > 400;
-  return hard ? { effort: "xhigh", maxTokens: 12000 } : { effort: "high", maxTokens: 8000 };
+  if (hard) return { effort: "xhigh", maxTokens: 12000 };
+  if (text.length < 60 && !/\?|למה|איך|מה דעתך|תסביר/.test(text)) return { effort: "low", maxTokens: 2000 };   // chit-chat, commands, reminders
+  return { effort: "medium", maxTokens: 6000 };
 }
 
 async function buildSystem(device: string, ctx?: Ctx): Promise<{ system: string; situation: string }> {
