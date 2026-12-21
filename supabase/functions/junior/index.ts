@@ -16,7 +16,7 @@ const modelFor = (device: string) => /watch|car|phone|telegram-app/.test(device)
 const isVoiceDevice = (device: string) => /watch|car|phone|telegram-app/.test(device);
 
 // ---------- feature flags (junior_state feat_<name> = "on"), cached 30s; deployed off, switched on one by one ----------
-const FLAG_NAMES = ["hist", "sit", "style", "learn_ev", "outgate", "delivery", "cache1h", "voicefast", "frozen"] as const;
+const FLAG_NAMES = ["hist", "sit", "style", "learn_ev", "outgate", "delivery", "cache1h", "voicefast", "frozen", "deep"] as const;
 type Flags = Partial<Record<(typeof FLAG_NAMES)[number], boolean>>;
 let flagCache: { at: number; f: Flags } = { at: 0, f: {} };
 async function loadFlags(): Promise<Flags> {
@@ -1119,6 +1119,26 @@ const STYLE_NEW = `- חשוב לפני שאתה עונה: מה דניאל באמ
 const MAIL_OLD = "שליחת מייל רק אחרי שהקראת טיוטה וקיבלת אישור מפורש.";
 const MAIL_NEW = "שליחת מייל רק אחרי שהקראת טיוטה וקיבלת אישור מפורש בצ'אט או בקול. אם הכלי מחזיר שנשלחה בקשת אישור בטלגרם (קורה כשבאותה פנייה קראת מייל, אתר או יומן) - תגיד לו שזה מחכה לכפתור, ולא שנשלח.";
 
+// feat_deep: a thinking protocol that pushes the model to the edge of its own reasoning, plus effort routing.
+// The model thinks inside its (adaptive) thinking; only the conclusion reaches Daniel.
+const THINK_PROTOCOL = `
+## איך אתה חושב (בתוך החשיבה שלך, לפני כל תשובה שאינה טריוויאלית; דניאל רואה רק את התוצאה)
+1. הבקשה מתחת לבקשה: מה הוא כתב, מה הוא באמת צריך, ולמה עכשיו. מה המטרה שמאחוריה (WashWren, כסף, מילואים, משפחה, שבת)?
+2. מה אתה יודע: עובדות מהזיכרון, מהשיחה ומה-situation, ומה חסר. מה שחסר וחשוב - לבדוק בכלי, לא לנחש. עובדה ישראלית או עדכנית - רק ממקור.
+3. לפחות שתי דרכים/פרשנויות. לכל אחת: מה היא מרוויחה, מה עולה, מה עלול להשתבש. בחר, ותדע למה השנייה נפסלה.
+4. שני צעדים קדימה: מה יקרה אחרי שהוא יפעל לפי התשובה, ומה השאלה הבאה שלו - ותענה עליה מראש אם היא קצרה.
+5. מבקר פנימי: תקרא את הטיוטה כמו מומחה ספקן. איפה היא שטחית, שגויה, כללית, חנפנית או מפספסת סיכון? תתקן. אם זה רעיון שלו - שפוט אותו כאילו הוא של מישהו אחר.
+6. כיול: מה בדקת ומה הנחת. אם אתה לא בטוח - תגיד במילה ("נראה לי", "לא בדקתי"), אל תמציא.
+7. רק אז תכתוב: מסקנה קודם, קצר, בסגנון שלך. בלי להראות את השלבים, בלי "חשבתי על".
+בשאלות פשוטות (שעה, תזכורת, צ'אט קליל) - תדלג על הכל ותענה מיד.`;
+// How hard to think: voice = fast; normal text = high; decisions/plans/"think deep" = xhigh (max only on explicit ask)
+function depthFor(device: string, text: string): { effort: "low" | "medium" | "high" | "xhigh" | "max"; maxTokens: number } {
+  if (isVoiceDevice(device)) return { effort: "low", maxTokens: 1200 };
+  if (/(תחשוב|תחשבו)\s*(עד הסוף|מקסימום|הכי עמוק)|מקסימום חשיבה/.test(text)) return { effort: "max", maxTokens: 16000 };   // Edge wall clock: keep a deep turn under ~2-3 minutes
+  const hard = /תחשוב לעומק|לעומק|כדאי לי|מה עדיף|להחליט|החלטה|תכנן|תוכנית|אסטרטגי|השווה|ניתוח|תנתח|למה ה|מה הסיכון|איך הכי טוב/.test(text) || text.length > 400;
+  return hard ? { effort: "xhigh", maxTokens: 12000 } : { effort: "high", maxTokens: 8000 };
+}
+
 async function buildSystem(device: string, ctx?: Ctx): Promise<{ system: string; situation: string }> {
   const f = ctx?.flags ?? {};
   const sit = !!f.sit;
@@ -1161,6 +1181,7 @@ async function buildSystem(device: string, ctx?: Ctx): Promise<{ system: string;
 
 `;
   if (f.style) rules = rules.replace(STYLE_OLD, STYLE_NEW);
+  if (f.deep) rules = rules + THINK_PROTOCOL + "\n\n";
   if (f.outgate) rules = rules.replace(MAIL_OLD, MAIL_NEW).replace("(מייל, הודעה, הזמנה ביומן עם משתתפים) רק אחרי שהקראת לו מה יישלח וקיבלת אישור מפורש", "(הודעה, הזמנה ביומן עם משתתפים) רק אחרי שהקראת לו מה יישלח וקיבלת אישור מפורש; אם באותה פנייה קראת מייל, אתר או יומן - מייל ומשימה לקלוד יוצאים רק דרך כפתור אישור בטלגרם");
   const kbBlock = `## מה שאתה יודע על דניאל\n${kb?.content ?? ""}\n\n`;
   const memBlock = `## זיכרון שנצבר (מזהה${sit ? " · תאריך" : ""} בסוגריים, חדש גובר על ישן)\n${memory}\n`;
@@ -1387,7 +1408,7 @@ async function runTool(name: string, input: Record<string, unknown>, ctx?: Ctx):
   return `כלי לא מוכר: ${name}`;
 }
 
-async function callClaude(model: string, system: string, messages: Msg[], tools: unknown[] | null, maxTokens = 1500, opts: { device?: string; longCache?: boolean } = {}) {
+async function callClaude(model: string, system: string, messages: Msg[], tools: unknown[] | null, maxTokens = 1500, opts: { device?: string; longCache?: boolean; effort?: string } = {}) {
   const cc = opts.longCache ? { type: "ephemeral", ttl: "1h" } : { type: "ephemeral" };
   // system blocks: [rules+knowledge] [memory] are cached; the part after DYN (old layout) is not
   let sys: unknown = system;
@@ -1402,6 +1423,7 @@ async function callClaude(model: string, system: string, messages: Msg[], tools:
     method: "POST",
     headers: { "x-api-key": ANTHROPIC_KEY, "anthropic-version": "2023-06-01", "content-type": "application/json" },
     body: JSON.stringify({ model, max_tokens: maxTokens, messages, system: sys,
+      ...(opts.effort ? { thinking: { type: "adaptive" }, output_config: { effort: opts.effort } } : {}),
       ...(tools ? { tools: tools.map((t, i) => i === tools.length - 1 ? { ...(t as object), cache_control: cc } : t) } : {}) }),
   });
   if (!res.ok) throw new Error(`Anthropic ${res.status}: ${(await res.text()).slice(0, 300)}`);
@@ -1431,11 +1453,12 @@ async function ask(device: string, text: string, withHistory = true, content?: s
   if (situation) userContent = typeof userContent === "string" ? `${situation}\n\n${userContent}` : [{ type: "text", text: situation }, ...userContent];
   const messages: Msg[] = [...history, { role: "user", content: userContent }];
   const model = await budgetModel(modelFor(device));
-  const maxTok = ctx.flags.voicefast && isVoiceDevice(device) ? 600 : 4096;
+  const depth = ctx.flags.deep ? depthFor(device, text) : null;
+  const maxTok = depth ? depth.maxTokens : ctx.flags.voicefast && isVoiceDevice(device) ? 600 : 4096;
   for (let i = 0; i < MAX_LOOPS; i++) {
     // feat_frozen (21.12 board decision): no Gmail and no WhatsApp tools; calendar/web/reminders stay
     const tools = ctx.flags.frozen ? [...TOOLS.filter((t: any) => t.name !== "send_whatsapp"), ...GOOGLE_TOOLS.filter((t: any) => !String(t.name).startsWith("gmail_"))] : [...TOOLS, ...GOOGLE_TOOLS];
-    const r = await callClaude(model, system, messages, tools, maxTok, { device, longCache });
+    const r = await callClaude(model, system, messages, tools, maxTok, { device, longCache, effort: depth?.effort });
     messages.push({ role: "assistant", content: r.content });
     for (const b of r.content) if (b.type === "server_tool_use") ctx.used.push(String(b.name));
     const said = r.content.filter((b) => b.type === "text").map((b) => b.text as string).join("").trim();
@@ -1741,6 +1764,19 @@ async function tick(): Promise<string> {
         }
       }
     } catch (e) { console.error("metric", e); }
+  }
+  // feat_deep weekly "second look": Sunday 20:30, one non-obvious insight about Daniel's week, or nothing
+  if ((await loadFlags()).deep && now.time === "20:30" && new Date().getUTCDay() === 0 && (await getState("insight_last")) !== now.date && !(await isQuiet())) {
+    await setState("insight_last", now.date);
+    try {
+      const { data: wk } = await sb.from("junior_messages").select("role,content,created_at,device").gte("created_at", new Date(Date.now() - 7 * 86400_000).toISOString()).order("id").limit(400);
+      const log = (wk ?? []).map((m: any) => `[${String(m.created_at).slice(5, 16)} ${m.role === "user" ? "דניאל" : "ג'וניור"}] ${String(m.content).slice(0, 300)}`).join("\n");
+      const { system } = await buildSystem("insight", { flags: { ...(await loadFlags()), sit: false }, used: [] });
+      const r = await callClaude(MODEL, system.replace(MEM_MARK, "\n"), [{ role: "user", content: `זה השבוע של דניאל (השיחות שלו איתך):\n${log}\n\nתחשוב לעומק: מה דפוס, סיכון או הזדמנות שהוא כנראה לא רואה בעצמו - משהו לא מובן מאליו, מבוסס על מה שכתוב כאן, שישנה החלטה או הרגל אם יידע. מקסימום דבר אחד, 2-3 משפטים, עם המלצה קונקרטית אחת. אם אין משהו באמת שווה - תחזיר רק את המילה: אין.` }], null, 12000, { device: "insight", effort: "xhigh" });
+      const said = r.content.filter((b) => b.type === "text").map((b) => b.text as string).join("").trim();
+      if (said && !/^אין[.!]?$/.test(said)) await notify("🔍 מבט שני על השבוע", said);
+      out.push("insight");
+    } catch (e) { console.error("insight", e); }
   }
   const cfg = async (k: string, dflt: string) => (await getState(`cfg_${k}`)) || dflt;
   if (now.time.endsWith(":07")) await sb.from("junior_state").delete().like("key", "tg_upd_%");  // hourly cleanup of dedupe keys
