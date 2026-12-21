@@ -34,6 +34,7 @@ const PRICE: Record<string, { i: number; o: number; w5: number; w60: number; r: 
 };
 const DAY_CAP = Number(env("JUNIOR_DAY_CAP_USD", "4"));
 const MONTH_CAP = Number(env("JUNIOR_MONTH_CAP_USD", "120"));
+const HARD_CAP = Number(env("JUNIOR_HARD_CAP_USD", "40"));     // gate 0: above this a month, Junior stops calling Claude at all
 function costOf(model: string, u: any, longCache: boolean): number {
   const p = PRICE[/opus/.test(model) ? "opus" : /haiku/.test(model) ? "haiku" : "sonnet"];
   return ((u?.input_tokens ?? 0) * p.i + (u?.output_tokens ?? 0) * p.o + (u?.cache_creation_input_tokens ?? 0) * (longCache ? p.w60 : p.w5) + (u?.cache_read_input_tokens ?? 0) * p.r) / 1e6
@@ -55,6 +56,7 @@ async function spend(): Promise<{ day: number; month: number }> {
 async function budgetModel(model: string): Promise<string> {
   try {
     const s = await spend();
+    if (s.month >= HARD_CAP) throw new Error(`HARD_CAP: $${s.month.toFixed(0)} החודש`);
     if (s.day < DAY_CAP && s.month < MONTH_CAP) return model;
     const p = israelParts();
     if ((await getState("budget_warned")) !== p.date) {
@@ -62,7 +64,10 @@ async function budgetModel(model: string): Promise<string> {
       await tgSend(`💸 הגעתי לתקרת העלות (${s.day >= DAY_CAP ? `היום $${s.day.toFixed(2)}` : `החודש $${s.month.toFixed(0)}`}), אז עד ${s.day >= DAY_CAP ? "מחר" : "סוף החודש"} אני עונה עם מודל זול יותר.`).catch(() => false);
     }
     return /opus/.test(model) ? VOICE_MODEL : /sonnet/.test(model) ? FAST_MODEL : model;
-  } catch { return model; }
+  } catch (e) {
+    if (String((e as Error).message).startsWith("HARD_CAP")) throw e;
+    return FAST_MODEL;   // fail closed: can't read spend -> cheapest model
+  }
 }
 const NTFY_URL = env("NTFY_URL", "https://ntfy.sh");
 const NTFY_TOPIC = env("NTFY_TOPIC");                             // long random secret topic
@@ -185,7 +190,7 @@ const TOOLS = [
   },
   {
     name: "call_daniel",
-    description: "שיחת טלפון לנייד של דניאל (רק אליו) שמקריאה לו את ההודעה. רק לדבר דחוף באמת שלא יכול לחכות לטלגרם, או כשהוא ביקש במפורש 'תתקשר אליי'. emergency=true רק למצב חירום אמיתי (עוקף לילה ושבת, לא את מכסת 5 השיחות ביום).",
+    description: "שיחת טלפון לנייד של דניאל (רק אליו) שמקריאה לו את ההודעה. רק לדבר דחוף באמת שלא יכול לחכות לטלגרם, או כשהוא ביקש במפורש 'תתקשר אליי'. בלילה ובשבת השיחה נכנסת לתור ויוצאת כשמותר - אין עקיפה.",
     input_schema: { type: "object", properties: { text: { type: "string", description: "מה להקריא, עברית מדוברת, 1-3 משפטים" }, emergency: { type: "boolean" } }, required: ["text"] },
   },
   {
@@ -275,6 +280,7 @@ function israelParts(d = new Date()) {
 }
 
 async function push(title: string, message: string): Promise<boolean> {
+  if (await shabbatNow()) return false;
   if (!NTFY_TOPIC) return false;
   try {   // JSON publish keeps Hebrew titles intact; a network error must never break the tick
     const r = await fetch(NTFY_URL, {
@@ -303,6 +309,7 @@ async function waPost(body: Record<string, unknown>) {
 
 // Sends to Daniel. Inside the 24h customer-service window -> free text; outside -> approved template (if configured).
 async function waSend(text: string, to?: string): Promise<"text" | "template" | "skipped"> {
+  if (await shabbatNow()) return "skipped";
   const owner = to ?? await waOwner();
   if (!WA_TOKEN || !WA_PHONE_ID || !owner) return "skipped";
   const last = Number(await getState("wa_last_in") ?? 0);
@@ -324,6 +331,7 @@ async function waSend(text: string, to?: string): Promise<"text" | "template" | 
 // Returns true only if at least one channel confirmed delivery.
 // feat_delivery: Telegram first, ntfy only as a fallback, no WhatsApp for proactive messages. Off: the old blast to all three.
 async function notify(title: string, message: string): Promise<boolean> {
+  if (await shabbatNow()) return false;
   if ((await loadFlags()).delivery) {
     let ok = false;
     try { ok = await tgSend(`${title}\n${message}`); } catch (e) { console.error("tg notify", e); }
@@ -428,7 +436,7 @@ async function placeCall(r: CallReq, fromQueue = false): Promise<string> {
   const to = env("DANIEL_PHONE"), from = env("TWILIO_FROM");
   if (!TWILIO_SID || !from || !/^\+972\d{8,9}$/.test(to)) return "error:Twilio לא מוגדר (חסרים סודות)";
   if (await callsToday() >= MAX_CALLS) return "capped";
-  const why = r.emergency ? null : await callBlockedReason();
+  const why = await callBlockedReason();   // gate 0: no bypass - Shabbat/night hold even for 'emergency'
   if (why) {
     if (!fromQueue) {
       const q = JSON.parse((await getState("call_queue")) || "[]") as CallReq[];
@@ -580,7 +588,11 @@ async function tgApi(method: string, body: Record<string, unknown>) {
   return j.result;
 }
 
+async function shabbatNow(): Promise<boolean> {   // gate 0: absolute Shabbat on every outbound channel
+  try { return (await isQuiet()) === "shabbat"; } catch { return true; }
+}
 async function tgSend(text: string, chat?: string): Promise<boolean> {
+  if (await shabbatNow()) { console.log("shabbat: tg held"); return false; }
   const to = chat ?? await getState("tg_owner");
   if (!TG_TOKEN || !to) return false;
   for (let i = 0; i < text.length; i += 4000) await tgApi("sendMessage", { chat_id: to, text: text.slice(i, i + 4000), link_preview_options: { is_disabled: true } });
@@ -1097,6 +1109,10 @@ async function shabbatWindow(): Promise<{ start: number; end: number } | null> {
 async function isQuiet(): Promise<string | null> {
   const w = await shabbatWindow();
   if (w && Date.now() >= w.start && Date.now() < w.end) return "shabbat";
+  if (!w) {   // gate 0: Hebcal down -> assume Shabbat on the wide window rather than fail open
+    const p = israelParts(); const dow = new Date(`${p.date}T12:00:00Z`).getUTCDay();
+    if ((dow === 5 && p.time >= "14:00") || (dow === 6 && p.time < "21:00")) return "shabbat";
+  }
   const mode = await getMode();
   if (mode === "sleep" || mode === "shabbat" || mode === "prayer") return mode;
   return null;
