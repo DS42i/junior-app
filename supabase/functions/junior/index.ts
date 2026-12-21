@@ -16,7 +16,7 @@ const modelFor = (device: string) => /watch|car|phone|telegram-app/.test(device)
 const isVoiceDevice = (device: string) => /watch|car|phone|telegram-app/.test(device);
 
 // ---------- feature flags (junior_state feat_<name> = "on"), cached 30s; deployed off, switched on one by one ----------
-const FLAG_NAMES = ["hist", "sit", "style", "learn_ev", "outgate", "delivery", "cache1h", "voicefast"] as const;
+const FLAG_NAMES = ["hist", "sit", "style", "learn_ev", "outgate", "delivery", "cache1h", "voicefast", "frozen"] as const;
 type Flags = Partial<Record<(typeof FLAG_NAMES)[number], boolean>>;
 let flagCache: { at: number; f: Flags } = { at: 0, f: {} };
 async function loadFlags(): Promise<Flags> {
@@ -828,6 +828,7 @@ async function hmacHex(secret: string, body: string) {
 }
 
 async function waIncoming(payload: any) {
+  if ((await loadFlags()).frozen) return;   // WhatsApp channel retired (21.12)
   for (const entry of payload?.entry ?? []) for (const ch of entry?.changes ?? []) {
     for (const m of ch?.value?.messages ?? []) {
       const from = String(m.from ?? "");
@@ -1432,7 +1433,9 @@ async function ask(device: string, text: string, withHistory = true, content?: s
   const model = await budgetModel(modelFor(device));
   const maxTok = ctx.flags.voicefast && isVoiceDevice(device) ? 600 : 4096;
   for (let i = 0; i < MAX_LOOPS; i++) {
-    const r = await callClaude(model, system, messages, [...TOOLS, ...GOOGLE_TOOLS], maxTok, { device, longCache });
+    // feat_frozen (21.12 board decision): no Gmail and no WhatsApp tools; calendar/web/reminders stay
+    const tools = ctx.flags.frozen ? [...TOOLS.filter((t: any) => t.name !== "send_whatsapp"), ...GOOGLE_TOOLS.filter((t: any) => !String(t.name).startsWith("gmail_"))] : [...TOOLS, ...GOOGLE_TOOLS];
+    const r = await callClaude(model, system, messages, tools, maxTok, { device, longCache });
     messages.push({ role: "assistant", content: r.content });
     for (const b of r.content) if (b.type === "server_tool_use") ctx.used.push(String(b.name));
     const said = r.content.filter((b) => b.type === "text").map((b) => b.text as string).join("").trim();
