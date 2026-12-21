@@ -1689,6 +1689,23 @@ async function tick(): Promise<string> {
     await sb.from("junior_state").delete().like("key", "callaudio_%");
     await sb.from("junior_state").delete().like("key", "talk_%");
   }
+  // Diagnostics: junior_state call_check='pending' -> status/price/error of the last 5 calls in call_check_result
+  if ((await getState("call_check")) === "pending") {
+    await setState("call_check", "done");
+    try {
+      const user = env("TWILIO_API_KEY_SID") || TWILIO_SID, secret = env("TWILIO_API_KEY_SECRET") || env("TWILIO_AUTH_TOKEN");
+      const j = await fetch(`https://api.twilio.com/2010-04-01/Accounts/${TWILIO_SID}/Calls.json?PageSize=5`, { headers: { authorization: `Basic ${btoa(`${user}:${secret}`)}` } }).then((r) => r.json()) as any;
+      const rows = (j.calls ?? []).map((c: any) => `${c.start_time ?? c.date_created} | ${c.status} | ${c.duration ?? 0}s | ${c.price ?? "?"} ${c.price_unit ?? ""} | ${c.answered_by ?? ""}`);
+      const sid = (j.calls ?? [])[0]?.sid;
+      let notif = "";
+      if (sid) {
+        const nj = await fetch(`https://api.twilio.com/2010-04-01/Accounts/${TWILIO_SID}/Calls/${sid}/Notifications.json`, { headers: { authorization: `Basic ${btoa(`${user}:${secret}`)}` } }).then((r) => r.json()) as any;
+        notif = (nj.notifications ?? []).map((x: any) => `${x.error_code}: ${String(x.message_text ?? "").slice(0, 200)}`).join(" || ");
+      }
+      await setState("call_check_result", (rows.join("\n") + (notif ? `\nNOTIF: ${notif}` : "") + (j.message ? `\nERR: ${j.message}` : "")).slice(0, 1800));
+    } catch (e) { await setState("call_check_result", `ERROR ${(e as Error).message}`); }
+    out.push("call_check");
+  }
   // One-shot test call: junior_state call_test='pending' (via SQL) -> result in call_test_result
   if ((await getState("call_test")) === "pending") {
     await setState("call_test", "done");
