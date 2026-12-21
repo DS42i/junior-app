@@ -372,7 +372,35 @@ const CALL_WAIT_H = 12;
 type CallReq = { text: string; issue?: number; emergency?: boolean; at: string };
 const xmlEsc = (t: string) => t.replace(/[<>&'"]/g, (c) => ({ "<": "&lt;", ">": "&gt;", "&": "&amp;", "'": "&apos;", '"': "&quot;" }[c]!));
 const callClean = (t: string) => t.replace(/https?:\/\/\S+/g, "").replace(/[*_`#>|\[\]]/g, " ").replace(/\s+/g, " ").trim().slice(0, 700);
-function callTwiml(text: string, issue?: number): string {
+// Junior's voice on the phone: ElevenLabs mp3 stored in junior_state, served once by ?job=callaudio&id=<random>
+const CALL_XI_MODEL = env("CALL_ELEVENLABS_MODEL", XI_MODEL);
+async function callAudio(text: string): Promise<string | null> {
+  if (!XI_KEY) return null;
+  try {
+    const r = await fetch(`https://api.elevenlabs.io/v1/text-to-speech/${XI_VOICE}?output_format=mp3_22050_32`, {
+      method: "POST", headers: { "xi-api-key": XI_KEY, "content-type": "application/json", accept: "audio/mpeg" },
+      body: JSON.stringify({ text, model_id: CALL_XI_MODEL, language_code: "he" }),
+    });
+    if (!r.ok) { console.error("call tts", r.status, (await r.text()).slice(0, 160)); return null; }
+    const a = new Uint8Array(await r.arrayBuffer());
+    let b = ""; for (let i = 0; i < a.length; i += 0x8000) b += String.fromCharCode(...a.subarray(i, i + 0x8000));
+    const id = Array.from(crypto.getRandomValues(new Uint8Array(16)), (x) => x.toString(16).padStart(2, "0")).join("");
+    await setState(`callaudio_${id}`, btoa(b));
+    return `${fnUrl()}?job=callaudio&id=${id}`;
+  } catch (e) { console.error("call tts", e); return null; }
+}
+const gSay = (t: string) => `<Say voice="${xmlEsc(env("TTS_VOICE", "Google.he-IL-Wavenet-A"))}" language="he-IL">${xmlEsc(t)}</Say>`;
+const voiceOf = (audio: string | null, text: string) => audio ? `<Play>${xmlEsc(audio)}</Play>` : gSay(text);
+// Two-way call: listen in Hebrew; Twilio posts the transcript to ?job=twilio_talk&k=<session key>
+const talkGather = (key: string, prompt = "") =>
+  `<Gather input="speech" language="he-IL" speechTimeout="auto" timeout="7" actionOnEmptyResult="true" action="${xmlEsc(`${fnUrl()}?job=twilio_talk&k=${key}`)}" method="POST">${prompt}</Gather>`;
+async function newTalkKey(): Promise<string> {
+  const key = Array.from(crypto.getRandomValues(new Uint8Array(12)), (x) => x.toString(16).padStart(2, "0")).join("");
+  await setState(`talk_${key}`, JSON.stringify({ exp: Date.now() + 20 * 60_000, turns: 0 }));
+  return key;
+}
+
+function callTwiml(text: string, issue?: number, audio: string | null = null, talkKey?: string): string {
   const voice = env("TTS_VOICE", "Google.he-IL-Wavenet-A");
   const say = (t: string) => `<Say voice="${xmlEsc(voice)}" language="he-IL">${xmlEsc(t)}</Say>`;
   const msg = say(callClean(text));
@@ -381,6 +409,10 @@ function callTwiml(text: string, issue?: number): string {
     const action = xmlEsc(`${fnUrl()}?job=twilio_gather&issue=${issue}`);
     const g = `<Gather numDigits="1" timeout="8" action="${action}" method="POST">${msg}${say("לאישור הקש אחת. לדחייה הקש שתיים.")}</Gather>`;
     return `${head}${g}${g}${say("לא התקבלה תשובה. ההודעה מחכה גם בטלגרם. להתראות.")}</Response>`;
+  }
+  if (talkKey) {   // Junior's voice, then he listens: Daniel can answer and talk with him
+    const m = voiceOf(audio, callClean(text));
+    return `${head}${m}${talkGather(talkKey)}${m}${talkGather(talkKey)}${say("להתראות.")}</Response>`;
   }
   return `${head}${msg}<Pause length="1"/>${say("שוב:")}${msg}${say("להתראות.")}</Response>`;
 }
@@ -409,7 +441,8 @@ async function placeCall(r: CallReq, fromQueue = false): Promise<string> {
   try {
     const res = await fetch(`https://api.twilio.com/2010-04-01/Accounts/${TWILIO_SID}/Calls.json`, {
       method: "POST", headers: { authorization: `Basic ${btoa(`${user}:${secret}`)}`, "content-type": "application/x-www-form-urlencoded" },
-      body: new URLSearchParams({ To: to, From: from, Twiml: callTwiml(r.text, r.issue), Timeout: "30" }),
+      body: new URLSearchParams({ To: to, From: from, Timeout: "30",
+        Twiml: r.issue ? callTwiml(r.text, r.issue) : callTwiml(r.text, undefined, await callAudio(callClean(r.text)), await newTalkKey()) }),
     });
     const j = await res.json().catch(() => ({})) as any;
     if (!res.ok) return `error:Twilio ${res.status} ${String(j.message ?? "").slice(0, 160)}`;   // never echo credentials
@@ -468,6 +501,73 @@ async function twilioGather(req: Request, url: URL): Promise<Response> {
     await tgSend(`📞 ${label === "approved" ? "✅ אישרת" : "❌ דחית"} בטלפון: #${issue}`).catch(() => false);
     return xml(say(label === "approved" ? "אושר. תודה, להתראות." : "נדחה. להתראות."));
   } catch (e) { console.error("gather", e); return xml(say("לא הצלחתי לעדכן את קלוד. תאשר בטלגרם. להתראות.")); }
+}
+
+// Two-way call turn. Twilio waits at most 15s for us, so the answer is prepared in the background and
+// the call polls ?job=twilio_wait every ~2s until it is ready (pause + redirect), up to ~24s.
+type TalkState = { exp: number; turns: number; status?: "working" | "ready"; answer?: string; audio?: string | null; late?: boolean; call?: string };
+const twiml = (body: string) => new Response(`<?xml version="1.0" encoding="UTF-8"?><Response>${body}</Response>`, { headers: { "content-type": "text/xml; charset=utf-8" } });
+async function talkAuth(req: Request, url: URL): Promise<{ params: URLSearchParams; key: string; st: TalkState } | null> {
+  const params = new URLSearchParams(await req.text());
+  if (!await twilioSigOk(`${fnUrl()}${url.search}`, params, req.headers.get("x-twilio-signature") ?? "")) return null;
+  if (params.get("AccountSid") !== TWILIO_SID) return null;
+  const key = url.searchParams.get("k") ?? "";
+  const raw = /^[0-9a-f]{24}$/.test(key) ? await getState(`talk_${key}`) : null;
+  if (!raw) return null;
+  const st = JSON.parse(raw) as TalkState;
+  if (st.exp < Date.now()) return null;
+  return { params, key, st };
+}
+async function twilioTalk(req: Request, url: URL): Promise<Response> {
+  const a = await talkAuth(req, url);
+  if (!a) return twiml(gSay("השיחה הסתיימה. להתראות."));
+  const { params, key, st } = a;
+  const said = String(params.get("SpeechResult") ?? "").trim();
+  if (!said) return twiml(`${gSay("לא שמעתי כלום. אם תצטרך משהו, אני בטלגרם. להתראות.")}<Hangup/>`);
+  if (/^(ביי|להתראות|יאללה ביי|זהו|זהו תודה|תודה זהו|סגור|שלום)[.!]?$/.test(said)) return twiml(`${gSay("יאללה, ביי.")}<Hangup/>`);
+  if (st.turns >= 12) return twiml(`${gSay("נמשיך בטלגרם. ביי.")}<Hangup/>`);
+  const next: TalkState = { ...st, turns: st.turns + 1, status: "working", answer: undefined, audio: undefined, late: false, call: params.get("CallSid") ?? st.call };
+  await setState(`talk_${key}`, JSON.stringify(next));
+  const work = (async () => {
+    let answer = "";
+    try {
+      const used: string[] = [];
+      const flags = { ...(await loadFlags()), voicefast: true };
+      answer = await ask("phone-call", said, true, undefined, { flags, used });
+      answer = answer.replace(/^\s*\[[^\]]*\]\s*/, "").trim();
+      await sb.from("junior_messages").insert([{ device: "phone-call", role: "user", content: said }, { device: "phone-call", role: "assistant", content: answer }]);
+      learn(said, answer, used).catch(() => {});
+    } catch (e) { console.error("talk ask", e); answer = "משהו נתקע אצלי, תנסה שוב או תכתוב לי בטלגרם."; }
+    const audio = await callAudio(callClean(answer).slice(0, 600));
+    const cur = JSON.parse((await getState(`talk_${key}`)) ?? "{}") as TalkState;
+    if (cur.late) { await tgSend(`📞 התשובה שלא הספקתי בשיחה:\n${answer}`).catch(() => false); return; }
+    await setState(`talk_${key}`, JSON.stringify({ ...cur, status: "ready", answer, audio }));
+  })();
+  // @ts-ignore EdgeRuntime is provided by Supabase
+  if (typeof EdgeRuntime !== "undefined") EdgeRuntime.waitUntil(work);
+  return twiml(`<Pause length="2"/><Redirect method="POST">${xmlEsc(`${fnUrl()}?job=twilio_wait&k=${key}&n=0`)}</Redirect>`);
+}
+async function twilioWait(req: Request, url: URL): Promise<Response> {
+  const a = await talkAuth(req, url);
+  if (!a) return twiml(gSay("השיחה הסתיימה. להתראות."));
+  const { key, st } = a;
+  const n = Number(url.searchParams.get("n") ?? "0");
+  if (st.status === "ready" && st.answer) {
+    await setState(`talk_${key}`, JSON.stringify({ ...st, status: undefined }));
+    return twiml(`${voiceOf(st.audio ?? null, callClean(st.answer))}${talkGather(key)}${gSay("אני כאן אם תצטרך. ביי.")}`);
+  }
+  if (n >= 11) {
+    await setState(`talk_${key}`, JSON.stringify({ ...st, late: true }));
+    return twiml(`${gSay("זה לוקח לי יותר מדי זמן. אשלח לך את התשובה בטלגרם.")}${talkGather(key)}`);
+  }
+  return twiml(`<Pause length="2"/><Redirect method="POST">${xmlEsc(`${fnUrl()}?job=twilio_wait&k=${key}&n=${n + 1}`)}</Redirect>`);
+}
+async function callAudioServe(url: URL): Promise<Response> {
+  const id = url.searchParams.get("id") ?? "";
+  const b = /^[0-9a-f]{32}$/.test(id) ? await getState(`callaudio_${id}`) : null;
+  if (!b) return new Response("not found", { status: 404 });
+  const bin = atob(b); const out = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+  return new Response(out, { headers: { "content-type": "audio/mpeg", "cache-control": "no-store" } });
 }
 
 // ---------- Telegram ----------
@@ -1585,6 +1685,10 @@ async function tick(): Promise<string> {
     } catch (e) { console.error("gh relay", e); }
   }
   try { await flushCallQueue(out); } catch (e) { console.error("call queue", e); }
+  if (israelParts().time === "04:20") {   // phone audio and talk sessions are one-call data: clear nightly
+    await sb.from("junior_state").delete().like("key", "callaudio_%");
+    await sb.from("junior_state").delete().like("key", "talk_%");
+  }
   // One-shot test call: junior_state call_test='pending' (via SQL) -> result in call_test_result
   if ((await getState("call_test")) === "pending") {
     await setState("call_test", "done");
@@ -1678,6 +1782,9 @@ Deno.serve(async (req) => {
   }
   if (req.method === "POST" && job === "app") return appRequest(req);
   if (req.method === "POST" && job === "twilio_gather") return twilioGather(req, url);
+  if (req.method === "POST" && job === "twilio_talk") return twilioTalk(req, url);
+  if (req.method === "POST" && job === "twilio_wait") return twilioWait(req, url);
+  if (req.method === "GET" && job === "callaudio") return callAudioServe(url);
   if (req.method === "POST" && job === "tg") {
     if (!TG_TOKEN || req.headers.get("x-telegram-bot-api-secret-token") !== await tgSecret()) return reply("unauthorized", 401);
     let upd: unknown; try { upd = await req.json(); } catch { return reply("ok"); }
