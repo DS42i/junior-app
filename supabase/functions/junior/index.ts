@@ -16,7 +16,7 @@ const modelFor = (device: string) => /watch|car|phone|telegram-app/.test(device)
 const isVoiceDevice = (device: string) => /watch|car|phone|telegram-app/.test(device);
 
 // ---------- feature flags (junior_state feat_<name> = "on"), cached 30s; deployed off, switched on one by one ----------
-const FLAG_NAMES = ["hist", "sit", "style", "learn_ev", "outgate", "delivery", "cache1h", "voicefast", "frozen", "deep"] as const;
+const FLAG_NAMES = ["hist", "sit", "style", "learn_ev", "outgate", "delivery", "cache1h", "voicefast", "frozen", "deep", "home"] as const;
 type Flags = Partial<Record<(typeof FLAG_NAMES)[number], boolean>>;
 let flagCache: { at: number; f: Flags } = { at: 0, f: {} };
 async function loadFlags(): Promise<Flags> {
@@ -192,6 +192,20 @@ const TOOLS = [
     name: "call_daniel",
     description: "שיחת טלפון לנייד של דניאל (רק אליו) שמקריאה לו את ההודעה. רק לדבר דחוף באמת שלא יכול לחכות לטלגרם, או כשהוא ביקש במפורש 'תתקשר אליי'. בלילה ובשבת השיחה נכנסת לתור ויוצאת כשמותר - אין עקיפה.",
     input_schema: { type: "object", properties: { text: { type: "string", description: "מה להקריא, עברית מדוברת, 1-3 משפטים" }, emergency: { type: "boolean" } }, required: ["text"] },
+  },
+  {
+    name: "home_state",
+    description: "מצב הבית של דניאל דרך Home Assistant: חיישנים (טמפרטורה, דליפה, דלת), שקעים, מזגן, כפתורים. רק מה שהגשר בבית מדווח. בלי פרמטרים = הכל.",
+    input_schema: { type: "object", properties: { filter: { type: "string", description: "חלק משם/מזהה, אופציונלי" } } },
+  },
+  {
+    name: "home_control",
+    description: "פעולה במכשיר בבית (רק מכשירים שהגשר מדווח עליהם). אוניברסלי לכל מותג: מזגן/טלוויזיה/כל שלט IR - קודם ir_learn (דניאל מכוון את השלט המקורי למשדר ולוחץ על הכפתור) ואז ir_send עם אותו שם. אסור בשבת.",
+    input_schema: { type: "object", properties: {
+      entity: { type: "string", description: "entity_id מ-home_state, למשל switch.boiler או remote.ir" },
+      action: { type: "string", enum: ["on", "off", "toggle", "set_temp", "ir_learn", "ir_send", "scene"] },
+      value: { type: "string", description: "set_temp: מעלות. ir_learn/ir_send: שם הפקודה, למשל 'מזגן 24 קירור'. scene: שם." },
+    }, required: ["entity", "action"] },
   },
   {
     name: "set_mode",
@@ -1326,12 +1340,66 @@ async function traffic(from: string, dest: string): Promise<string> {
   } catch (e) { return `שגיאה בנתוני תנועה: ${(e as Error).message}`; }
 }
 
-const SIDE_EFFECT_TOOLS = new Set(["call_daniel", "save_memory", "forget_memory", "set_reminder", "cancel_reminder", "send_whatsapp", "send_telegram", "claude_task", "set_setting", "set_mode", "add_note", "done_note", "parking_note"]);
+
+// ---------- home bridge (feat_home) ----------
+// The junior-bridge add-on inside Home Assistant polls OUT to ?job=bridge every few seconds (no open port at home).
+// It reports only entities on ITS OWN whitelist; Junior may act only on entities the bridge reported (double whitelist).
+// Shabbat: Junior refuses here, and the bridge refuses again on its side (it gets shabbat:true and has its own fallback window).
+const BRIDGE_TOKEN = env("BRIDGE_TOKEN");
+type HomeEnt = { id: string; name: string; state: string; unit?: string; at?: string };
+async function bridgeSync(req: Request): Promise<Response> {
+  if (!BRIDGE_TOKEN || !(await safeEq(req.headers.get("x-bridge-token") ?? "", BRIDGE_TOKEN))) return reply("unauthorized", 401);
+  let body: any = {}; try { body = await req.json(); } catch { /* empty poll */ }
+  if (Array.isArray(body.states)) {
+    const ents: HomeEnt[] = body.states.slice(0, 200).map((e: any) => ({ id: String(e.id).slice(0, 80), name: String(e.name ?? e.id).slice(0, 80), state: String(e.state).slice(0, 40), unit: e.unit ? String(e.unit).slice(0, 10) : undefined, at: e.at ? String(e.at) : undefined }));
+    await setState("home_states", JSON.stringify({ at: new Date().toISOString(), ents }));
+  }
+  if (Array.isArray(body.events)) for (const ev of body.events.slice(0, 10)) {   // leak / button / door -> Daniel
+    const t = String(ev.text ?? "").slice(0, 300); if (t) await notify(ev.urgent ? "🚨 בית" : "🏠 בית", t);
+  }
+  if (Array.isArray(body.results)) for (const r of body.results.slice(0, 20)) await setState(`home_res_${String(r.cid).slice(0, 20)}`, String(r.ok ? "ok" : `error: ${r.error ?? ""}`).slice(0, 200));
+  const q = JSON.parse((await getState("home_queue")) || "[]") as any[];
+  const fresh = q.filter((c) => Date.now() - Date.parse(c.at) < 120_000);   // a command older than 2 minutes is dropped, never run late
+  await setState("home_queue", "[]");
+  return new Response(JSON.stringify({ cmds: fresh, shabbat: await shabbatNow() }), { headers: { "content-type": "application/json" } });
+}
+async function safeEq(a: string, b: string): Promise<boolean> {
+  const h = async (x: string) => new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(x)));
+  const [x, y] = await Promise.all([h(a), h(b)]); let d = 0; for (let i = 0; i < x.length; i++) d |= x[i] ^ y[i]; return d === 0;
+}
+async function homeTool(name: string, input: Record<string, unknown>, ctx?: Ctx): Promise<string> {
+  const raw = await getState("home_states");
+  if (!raw) return "אין עדיין גשר לבית: Home Assistant עם junior-bridge לא מחובר.";
+  const hs = JSON.parse(raw) as { at: string; ents: HomeEnt[] };
+  const ageMin = Math.round((Date.now() - Date.parse(hs.at)) / 60000);
+  if (name === "home_state") {
+    const f = String(input.filter ?? "").toLowerCase();
+    const list = hs.ents.filter((e) => !f || e.id.toLowerCase().includes(f) || e.name.toLowerCase().includes(f));
+    return `${ageMin > 2 ? `⚠️ הגשר לא דיווח ${ageMin} דקות - ייתכן שהבית לא מחובר.\n` : ""}${list.map((e) => `${e.name} (${e.id}): ${e.state}${e.unit ?? ""}`).join("\n") || "לא נמצא"}`;
+  }
+  if (await shabbatNow()) return "שבת - לא מפעיל מכשירים. רק טיימרים שנקבעו מראש.";
+  if (ageMin > 2) return `הגשר בבית לא מחובר (${ageMin} דקות בלי דיווח), לא שלחתי.`;
+  const entity = String(input.entity ?? ""), action = String(input.action ?? "");
+  if (!hs.ents.some((e) => e.id === entity)) return `${entity} לא ברשימה המותרת של הגשר.`;
+  const cid = crypto.randomUUID().slice(0, 8);
+  const q = JSON.parse((await getState("home_queue")) || "[]") as any[];
+  q.push({ cid, entity, action, value: String(input.value ?? "").slice(0, 60), at: new Date().toISOString() });
+  await setState("home_queue", JSON.stringify(q.slice(-10)));
+  for (let i = 0; i < 8; i++) {   // the bridge polls every ~3s; wait up to ~12s for its answer
+    await new Promise((r) => setTimeout(r, 1500));
+    const res = await getState(`home_res_${cid}`);
+    if (res) return res === "ok" ? `בוצע: ${action} ${entity}${input.value ? ` (${input.value})` : ""}` : `נכשל: ${res}`;
+  }
+  return "נשלח לבית, עוד לא קיבלתי אישור מהגשר.";
+}
+
+const SIDE_EFFECT_TOOLS = new Set(["home_control", "call_daniel", "save_memory", "forget_memory", "set_reminder", "cancel_reminder", "send_whatsapp", "send_telegram", "claude_task", "set_setting", "set_mode", "add_note", "done_note", "parking_note"]);
 async function runTool(name: string, input: Record<string, unknown>, ctx?: Ctx): Promise<string> {
   ctx?.used.push(name);
   if (ctx?.dry && SIDE_EFFECT_TOOLS.has(name)) return `(dry-run) ${name} ${JSON.stringify(input).slice(0, 200)}`;
   if (name === "claude_task" && ctx?.flags.outgate && GH_TOKEN && ctx.used.slice(0, -1).some((t) => OUTSIDE_TOOLS.test(t)))
     return await proposeAction("claude_task", input as Record<string, any>, `🤖 משימה לקלוד\n${String(input.title ?? "")}\n\n${String(input.details ?? "").slice(0, 3000)}`);
+  if (name === "home_state" || name === "home_control") return await homeTool(name, input, ctx);
   if (name === "call_daniel") {
     const res = await placeCall({ text: String(input.text ?? ""), emergency: input.emergency === true, at: new Date().toISOString() });
     if (res.startsWith("called")) return "התקשרתי אליו עכשיו.";
@@ -1483,7 +1551,8 @@ async function ask(device: string, text: string, withHistory = true, content?: s
   const maxTok = depth ? depth.maxTokens : ctx.flags.voicefast && isVoiceDevice(device) ? 600 : 4096;
   for (let i = 0; i < MAX_LOOPS; i++) {
     // feat_frozen (21.12 board decision): no Gmail and no WhatsApp tools; calendar/web/reminders stay
-    const tools = ctx.flags.frozen ? [...TOOLS.filter((t: any) => t.name !== "send_whatsapp"), ...GOOGLE_TOOLS.filter((t: any) => !String(t.name).startsWith("gmail_"))] : [...TOOLS, ...GOOGLE_TOOLS];
+    const base = ctx.flags.home ? TOOLS : TOOLS.filter((t: any) => !String(t.name).startsWith("home_"));
+    const tools = ctx.flags.frozen ? [...base.filter((t: any) => t.name !== "send_whatsapp"), ...GOOGLE_TOOLS.filter((t: any) => !String(t.name).startsWith("gmail_"))] : [...base, ...GOOGLE_TOOLS];
     const r = await callClaude(model, system, messages, tools, maxTok, { device, longCache, effort: depth?.effort });
     messages.push({ role: "assistant", content: r.content });
     for (const b of r.content) if (b.type === "server_tool_use") ctx.used.push(String(b.name));
@@ -1863,6 +1932,7 @@ Deno.serve(async (req) => {
     return ok ? new Response(url.searchParams.get("hub.challenge") ?? "", { status: 200 }) : reply("forbidden", 403);
   }
   if (req.method === "POST" && job === "app") return appRequest(req);
+  if (req.method === "POST" && job === "bridge") return bridgeSync(req);
   if (req.method === "POST" && job === "twilio_gather") return twilioGather(req, url);
   if (req.method === "POST" && job === "twilio_talk") return twilioTalk(req, url);
   if (req.method === "POST" && job === "twilio_wait") return twilioWait(req, url);

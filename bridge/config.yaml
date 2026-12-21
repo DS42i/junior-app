@@ -1,0 +1,21 @@
+name: Junior Bridge
+version: "0.1.0"
+slug: junior_bridge
+description: Connects this Home Assistant to Junior. Outbound only, whitelist, Shabbat-safe.
+arch: [aarch64, amd64, armv7]
+init: false
+homeassistant_api: true
+options:
+  junior_url: "https://glvdqdsxcwhynyljdjbm.supabase.co/functions/v1/junior?job=bridge"
+  bridge_token: ""
+  allow: []            # entity_ids Junior may see and control, e.g. switch.boiler, remote.ir, sensor.kitchen_temp
+  alert_on: []         # entity_ids that send an alert when they turn on (leak, door, button)
+  urgent: []           # subset of alert_on that is urgent (leak)
+  poll_seconds: 3
+schema:
+  junior_url: url
+  bridge_token: password
+  allow: [str]
+  alert_on: [str]
+  urgent: [str]
+  poll_seconds: "int(2,30)"
