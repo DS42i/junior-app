@@ -190,7 +190,7 @@ const TOOLS = [
   },
   {
     name: "call_daniel",
-    description: "שיחת טלפון לנייד של דניאל (רק אליו) שמקריאה לו את ההודעה. רק לדבר דחוף באמת שלא יכול לחכות לטלגרם, או כשהוא ביקש במפורש 'תתקשר אליי'. בלילה ובשבת השיחה נכנסת לתור ויוצאת כשמותר - אין עקיפה.",
+    description: "שיחת טלפון לנייד של דניאל (רק אליו) שמקריאה לו את ההודעה. רק לדבר דחוף באמת שלא יכול לחכות לטלגרם, או כשהוא ביקש במפורש 'תתקשר אליי'. emergency=true רק למצב חירום אמיתי או כשדניאל ביקש במפורש בדיקת חירום: עוקף לילה, מצב שינה ותפילה (לא שבת/חג ולא את מכסת השיחות היומית). בלי emergency, בלילה ובשבת השיחה נכנסת לתור ויוצאת כשמותר.",
     input_schema: { type: "object", properties: { text: { type: "string", description: "מה להקריא, עברית מדוברת, 1-3 משפטים" }, emergency: { type: "boolean" } }, required: ["text"] },
   },
   {
@@ -387,7 +387,7 @@ async function runPending(id: string, yes: boolean): Promise<string> {
 
 // ---------- phone calls (Twilio): Junior calls Daniel's mobile and reads a message in Hebrew ----------
 // Guards: only DANIEL_PHONE, MAX_CALLS_PER_DAY a day (emergency too), no calls 23:00-07:00 / Shabbat / Yom Tov / sleep
-// unless emergency. A blocked call waits in junior_state call_queue and goes out when allowed (if < 12h old and still open).
+// unless emergency (emergency never bypasses Shabbat / Yom Tov - gate 0). A blocked call waits in junior_state call_queue and goes out when allowed (if < 12h old and still open).
 const TWILIO_SID = env("TWILIO_ACCOUNT_SID");
 const MAX_CALLS = Number(env("MAX_CALLS_PER_DAY", "5"));
 const CALL_WAIT_H = 12;
@@ -450,7 +450,10 @@ async function placeCall(r: CallReq, fromQueue = false): Promise<string> {
   const to = env("DANIEL_PHONE"), from = env("TWILIO_FROM");
   if (!TWILIO_SID || !from || !/^\+972\d{8,9}$/.test(to)) return "error:Twilio לא מוגדר (חסרים סודות)";
   if (await callsToday() >= MAX_CALLS) return "capped";
-  const why = await callBlockedReason();   // gate 0: no bypass - Shabbat/night hold even for 'emergency'
+  const blocked = await callBlockedReason();
+  // emergency bypasses night / sleep / prayer (as tested 21.12); gate 0 keeps Shabbat absolute even for emergency
+  const why = blocked && !(r.emergency && blocked !== "שבת או חג") ? blocked : null;
+  if (blocked && !why) console.log(`call: emergency bypass (${blocked})`);
   if (why) {
     if (!fromQueue) {
       const q = JSON.parse((await getState("call_queue")) || "[]") as CallReq[];
